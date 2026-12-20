@@ -8,7 +8,7 @@ language: zh
 packages: [webapp, board]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（本地合并，无 MR/PR；远端仓库在这一轮收尾时才建立，见 Result）
 ---
 
 ## Why
@@ -145,3 +145,7 @@ board/apply.sh webapp     # 网页应用（根目录指向硬盘，按 WEB_PASSW
 5. README：部署顺序、配置说明、实践报告；实现报告。
 
 ## Result
+
+2026-12-21：实现完成，本地快进合并到 `master`（提交 `faca853`，功能分支已删）。合并的时候本地仓库还没有项目的远端，所以和前两轮一样是本地合并、没有 MR/PR。远端仓库 `git@github.com:chechem3/lite_home_nas.git` 是本人在这一轮收尾时才建的空仓库，合并之后把 `master` 推了上去。板子上运行的版本是 `46cc55b.202612202348`。验收检查 D1–D8、T1–T4 全部通过（端到端测试打到板子上：45 个通过、7 个跳过、0 个失败）。R1（重启板子后复查）还没有做，要等本人同意重启板子，做完再把状态置为 Done。
+
+计划之外，都是在真机上才暴露的：这块板子的内核没有编译 autofs，按需挂载改成了开机直接挂载；板子的系统默认超时只有 10 秒，给硬盘的挂载单独放宽到 120 秒；NTFS 盘上网页应用改不了文件的权限和时间，这两步改成被拒绝也不算错，代价是网页上传的文件不保留原来的修改时间；换上大盘以后“最近”页要一分钟以上，改成 3 秒，没看完时页面提示只是一部分。实现报告：`doc/plans/records/20261220_lubancat1n_disk_passwordless_plan/implementation.md`。
