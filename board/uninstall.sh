@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置）。
+# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置），
+# 最后取消网口限速（如果装过）。
 # 共享目录 /srv/nas/share 和里面的文件、已安装的软件包、用户组 nas 都保留。
 # Web 应用的程序、配置、证书、运行账号和缩略图缓存也都保留，再部署时直接可用。
 #
@@ -45,6 +46,12 @@ fi
 if [ -f "$conf_file" ]; then
   echo "==> 删除 $conf_file"
   rm -f "$conf_file"
+fi
+
+# 网口限速（board/apply.sh net-100m 装的）也一并取消：放到最后，改它会打断网络一小会儿
+link_hook=/etc/NetworkManager/dispatcher.d/50-nas-link-speed
+if [ -f "$link_hook" ]; then
+  bash "$(dirname "$0")/20-link.sh" auto
 fi
 
 echo '已回滚：共享已停止并取消开机自启，共享配置已移除。'

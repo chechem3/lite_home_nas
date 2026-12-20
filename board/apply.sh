@@ -4,6 +4,8 @@
 # 用法（在仓库的任何位置都可以执行）：
 #   board/apply.sh samba       部署文件共享（第一次会在板子上装 git、建好仓库副本）
 #   board/apply.sh webapp      部署 Web 应用（先运行 webapp/build.sh 编译出板子上用的程序）
+#   board/apply.sh net-100m    网口限速：只让板子的网口协商到 100Mbps（千兆下丢包严重时用）
+#   board/apply.sh net-auto    取消网口限速，恢复千兆自适应
 #   board/apply.sh uninstall   回滚：先停用 Web 应用，再回滚文件共享
 #
 # 板子的地址和密码放在 board/board.env（不进 git），照 board.env.example 填写。
@@ -13,13 +15,16 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 step=${1:-}
+script_args=
 
 case "$step" in
   samba) script_name=10-samba.sh ;;
   webapp) script_name=30-webapp.sh ;;
+  net-100m) script_name=20-link.sh script_args=limit ;;
+  net-auto) script_name=20-link.sh script_args=auto ;;
   uninstall) script_name=uninstall.sh ;;
   *)
-    echo '用法：board/apply.sh <samba|webapp|uninstall>' >&2
+    echo '用法：board/apply.sh <samba|webapp|net-100m|net-auto|uninstall>' >&2
     exit 2
     ;;
 esac
@@ -32,10 +37,12 @@ fi
 # shellcheck source=board.env
 . "$env_file"
 : "${BOARD_HOST:?board.env 里缺少 BOARD_HOST}" "${BOARD_USER:?board.env 里缺少 BOARD_USER}"
-if [ "$step" != uninstall ]; then
-  # Web 应用的登录密码沿用共享密码：家里只用记一套
-  : "${SMB_USER:?board.env 里缺少 SMB_USER}" "${SMB_PASSWORD:?board.env 里缺少 SMB_PASSWORD}"
-fi
+case "$step" in
+  samba|webapp)
+    # Web 应用的登录密码沿用共享密码：家里只用记一套
+    : "${SMB_USER:?board.env 里缺少 SMB_USER}" "${SMB_PASSWORD:?board.env 里缺少 SMB_PASSWORD}"
+    ;;
+esac
 
 # 板子上的两份仓库副本，都在 BOARD_USER 的家目录下
 bare=lubancat-nas.git
@@ -125,7 +132,7 @@ run_step() {
         | board_ssh "sudo -n bash \"$script\" \"\$HOME/nasweb-upload/nasweb.new\""
       ;;
     *)
-      board_ssh "sudo -n bash \"$script\"" < /dev/null
+      board_ssh "sudo -n bash \"$script\" $script_args" < /dev/null
       ;;
   esac
 }
