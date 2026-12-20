@@ -67,6 +67,10 @@ if [ -f /etc/fstab ] && grep -q '^# Added by lubancat-nas (board/25-disk.sh)' /e
     umount "$disk_mount" || die "卸载 $disk_mount 失败：还有程序在用它。处理后再执行一次。"
   fi
   sed -i '/^# Added by lubancat-nas (board\/25-disk.sh)/,+1d' /etc/fstab
+  # 25-disk.sh 给挂载单元装的超时设置
+  dropin_dir="/etc/systemd/system/$(systemd-escape -p --suffix=mount "$disk_mount").d"
+  rm -f "$dropin_dir/timeout.conf"
+  rmdir "$dropin_dir" 2>/dev/null || true
   systemctl daemon-reload
   chattr -i "$disk_mount" 2>/dev/null || true
   rmdir "$disk_mount" 2>/dev/null || true

@@ -2,7 +2,8 @@
 # 板端：把 USB 硬盘的数据分区挂载到 /srv/nas/disk，作为网盘的存储。可重复执行：
 # 已是目标状态时不做改动，最后报告“无需改动”。
 #
-# 做的事：找到分区、装 ntfs-3g、建挂载点、写 /etc/fstab（开机自动挂载，盘不在时照常启动）、挂上、自检。
+# 做的事：找到分区、装 ntfs-3g、建挂载点、写 /etc/fstab（开机自动挂载，盘不在时照常启动）、
+# 给挂载放宽超时（机械硬盘唤醒慢）、挂上、自检。
 # 硬盘上的数据不动：不格式化、不修改分区。
 #
 # 用法：
@@ -20,6 +21,8 @@ marker_re='^# Added by lubancat-nas (board/25-disk.sh)'
 # 没用 x-systemd.automount（按需挂载）：这块板子的内核没编译 autofs，用不了
 options='nofail,x-systemd.device-timeout=15'
 share_group=nas
+mount_unit=$(systemd-escape -p --suffix=mount "$mount_dir")
+here=$(cd "$(dirname "$0")" && pwd)
 changed=0
 
 note() { printf '==> %s\n' "$*"; changed=1; }   # 只在确实改了东西时调用
@@ -94,10 +97,19 @@ if [ "$current" != "$want_line" ]; then
   printf '%s\n%s\n' "$marker" "$want_line" >> "$fstab"
 fi
 
+# 这块板子的系统把服务的默认超时设成了 10 秒（/etc/systemd/system.conf）。机械硬盘从待机唤醒、
+# 或者上次在 Windows 里没有“安全弹出”需要先修复时，挂载要十几秒，10 秒不够用：
+# 给硬盘的挂载单元单独放宽到 120 秒（systemd 的 drop-in，覆盖生成的单元里的这一项）
+timeout_dir=/etc/systemd/system/$mount_unit.d
+if ! cmp -s "$here/files/nas-disk-mount-timeout.conf" "$timeout_dir/timeout.conf" 2>/dev/null; then
+  note "设置挂载超时（$timeout_dir/timeout.conf）"
+  install -d -m 755 "$timeout_dir"
+  install -m 644 "$here/files/nas-disk-mount-timeout.conf" "$timeout_dir/timeout.conf"
+fi
+
 # ---- 4. 挂载 ----
-# 写进 fstab 以后，systemd 开机时会自己挂。这里启动一次是为了不重启也能用；
+# 写进 fstab 以后，systemd 开机会自己挂。这里启动一次是为了不重启也能用；
 # 已经挂了但 fstab 那一行改过（换了盘）就重启一次挂载单元，让新的参数生效
-mount_unit=$(systemd-escape -p --suffix=mount "$mount_dir")
 systemctl daemon-reload
 action=start
 if [ "$changed" = 1 ] && systemctl is-active --quiet "$mount_unit" 2>/dev/null; then
