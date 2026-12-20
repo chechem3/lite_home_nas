@@ -93,7 +93,7 @@ board/apply.sh uninstall
 
 下文用 `<密码>` 代表 `board.env` 里的 `SMB_PASSWORD`，`<共享目录>` 代表 `/srv/nas/disk`（没接硬盘时是 `/srv/nas/share`）。标着“cmd”的命令要在 Windows 的命令提示符或 PowerShell 里执行：Git Bash 会把开头的 `\\` 折叠成单个 `\`，导致“系统错误 67”。
 
-网页应用那一组按“设了密码”的情况写。不设密码时：W2 直接是文件页，W3 是 `200`，W4、W5 不用做。
+网页应用那一组按“设了密码”的情况写。不设密码时：W2 直接是文件页，W3 是 `200`，W4、W5 不用做。W15–W17 里和触摸有关的要在真手机上试；电脑上的端到端测试用浏览器的历史后退和合成的触摸事件覆盖了同样的代码路径。
 
 文件共享：
 
@@ -127,6 +127,10 @@ board/apply.sh uninstall
 | W12 | 网页里的搜索框输入文件名；底部导航 | 搜得到子目录里的文件。盘上文件很多时只搜了一部分，页面上有提示；底部导航只有“文件”“设置”两项，没有“最近”和“回收站” |
 | W13 | `ssh cat@192.168.31.98 "sudo openssl x509 -in /etc/nasweb/certs/server.crt -noout -dates -ext subjectAltName"`；`sudo openssl verify -CAfile /etc/nasweb/certs/ca.crt /etc/nasweb/certs/server.crt` | SAN 含 `DNS:lubancat.local` 和板子的 IP；有效期不超过 825 天；`OK` |
 | W14 | 手机 Chrome 打开 `$base`，浏览器菜单里出现“安装应用”；`curl -sk -I $base/sw.js` 里有 `Service-Worker-Allowed: /` | 能安装到主屏幕 |
+| W15 | 手机上点开一张图片，按系统返回键；再点开“更多”菜单、删除确认框、搜索，各按一次返回 | 只关掉打开的那一层，还停在原来的文件夹；都关了以后再按返回才回到上一层 |
+| W16 | 进入一个文件很多的文件夹，滚到中间，进一个子文件夹再返回；滚到中间去“设置”再返回 | 都回到刚才的位置；第一次进入的文件夹在顶部 |
+| W17 | 手机上在图片上双击、双指捏合、放大后拖动、单击、下滑 | 双击放大到 2 倍且以点的地方为中心、再双击还原；捏合缩放；拖动时图片边缘不会被拖出屏幕；单击藏起或显示顶栏和文件名；没放大时下滑关闭预览 |
+| W18 | 点顶栏的“选择” | 直接进入多选（不用长按），按系统返回退出多选 |
 
 自动化测试（在电脑上执行）：`webapp/build.sh` 会跑 Go 测试和前端单元测试；端到端测试见 [webapp/README.md](../webapp/README.md#测试)。
 
