@@ -10,6 +10,12 @@ import (
 
 var uidRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+// 设权限、设时间。写成变量是为了测试里能换成“被文件系统拒绝”的版本
+var (
+	chmod   = os.Chmod
+	chtimes = os.Chtimes
+)
+
 // partPath 是上传中的临时文件：同目录下的 ".名字.part"；带了上传标识 uid 时是 ".名字.uid.part"。
 func partPath(target, uid string) string {
 	name := "." + filepath.Base(target)
@@ -78,11 +84,15 @@ func (s *Store) Upload(dir, name, uid string, r io.Reader, offset int64, done, o
 	if err := os.Rename(part, final); err != nil {
 		return Entry{}, 0, wrapIO(err, "保存文件")
 	}
-	if err := os.Chmod(final, 0o664); err != nil {
+	// 权限设成 664：属组可写，和 Samba 那边建出来的文件一致。NTFS 硬盘上文件没有各自的权限位，
+	// chmod 会被拒绝，那边新文件的权限挂载参数已经定好了（同组可写），不算错
+	if err := chmod(final, 0o664); err != nil && !fsRefuses(err) {
 		return Entry{}, 0, wrapIO(err, "保存文件")
 	}
 	if mtime != nil {
-		if err := os.Chtimes(final, time.Now(), *mtime); err != nil {
+		// 用上传时给的修改时间（手机上原来的时间）。NTFS 硬盘上只有文件的主人能设时间，
+		// 网页应用的运行账号不是主人，设不上就保持现在的时间
+		if err := chtimes(final, time.Now(), *mtime); err != nil && !fsRefuses(err) {
 			return Entry{}, 0, wrapIO(err, "设置修改时间")
 		}
 	}

@@ -184,7 +184,8 @@ func copyTree(src, dst string) error {
 	} else if err := copyFile(src, dst, info.Mode().Perm()); err != nil {
 		return err
 	}
-	if err := os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
+	// 保留原来的修改时间。文件系统不让设（NTFS 硬盘上，文件不属于本进程）就保持现在的时间
+	if err := chtimes(dst, info.ModTime(), info.ModTime()); err != nil && !fsRefuses(err) {
 		return wrapIO(err, "设置修改时间")
 	}
 	return nil

@@ -60,6 +60,13 @@ func wrapIO(err error, what string) error {
 	return errf(CodeIO, "%s：%v", what, err)
 }
 
+// fsRefuses 报告 err 是不是“文件系统不允许这样改”。NTFS 格式的硬盘（ntfs-3g）上文件没有各自的权限位，
+// 权限由挂载参数统一决定，chmod 会被拒绝；不属于当前进程的文件也不让指定修改时间。
+// 这种文件系统上该有的权限挂载参数已经保证了，设不上不算错
+func fsRefuses(err error) bool {
+	return errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOTSUP)
+}
+
 // Store 是一个共享目录和它配套的回收站。
 type Store struct {
 	root      string // 共享目录（绝对路径）
