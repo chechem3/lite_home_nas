@@ -1,17 +1,31 @@
 import { expect, loginViaUi, makeStamp, openFolder, test } from './helpers'
 
 test.describe('其他页面与 PWA 资源', () => {
-  test('最近页：刚上传的文件出现在最前面', async ({ page, api, workFolder }) => {
-    const name = 'recent-' + makeStamp() + '.txt'
-    // mtime 放到未来 60 秒，保证它排在真实板子上已有的文件前面
-    await api.upload(workFolder, name, Buffer.from('recent'), Date.now() + 60_000)
-
+  test('底部导航只有“文件”和“设置”；去掉的老地址落到文件页', async ({ page }) => {
     await loginViaUi(page)
-    await page.getByTestId('nav-recent').click()
-    const list = page.getByTestId('recent-list')
-    await expect(list).toBeVisible()
-    const names = await list.getByTestId('entry-name').allTextContents()
-    expect(names[0]).toBe(name)
+    const items = page.locator('.app-nav .nav-item')
+    await expect(items).toHaveText(['文件', '设置'])
+    await expect(page.getByTestId('nav-recent')).toHaveCount(0)
+    await expect(page.getByTestId('nav-trash')).toHaveCount(0)
+
+    for (const hash of ['#/recent', '#/trash']) {
+      await page.goto('/' + hash)
+      await expect(page.getByTestId('nav-files')).toHaveClass(/active/)
+      await expect(page.getByTestId('file-list').or(page.getByTestId('empty-upload'))).toBeVisible()
+    }
+  })
+
+  test('“最近”“回收站”的接口已经没有了，一律 404', async ({ api }) => {
+    for (const [method, path] of [
+      ['GET', '/api/fs/recent'],
+      ['GET', '/api/trash/list'],
+      ['POST', '/api/trash/restore'],
+      ['POST', '/api/trash/delete'],
+      ['POST', '/api/trash/empty'],
+    ] as const) {
+      const res = await api.ctx[method.toLowerCase() as 'get' | 'post'](path, { data: {} })
+      expect(res.status(), `${method} ${path}`).toBe(404)
+    }
   })
 
   test('设置页：存储信息与版本号，与 /api/me 一致', async ({ page, api }) => {
@@ -27,11 +41,13 @@ test.describe('其他页面与 PWA 资源', () => {
   test('manifest 与 sw.js 资源', async ({ request }) => {
     const man = await request.get('/manifest.webmanifest')
     expect(man.status()).toBe(200)
-    const json = (await man.json()) as { display: string; icons: Array<{ sizes: string }> }
+    const json = (await man.json()) as { display: string; icons: Array<{ sizes: string }>; shortcuts?: unknown[] }
     expect(json.display).toBe('standalone')
     const sizes = json.icons.map((i) => i.sizes)
     expect(sizes).toContain('192x192')
     expect(sizes).toContain('512x512')
+    // 主屏幕图标的长按菜单里不再有“最近”的快捷方式
+    expect(json.shortcuts ?? []).toHaveLength(0)
 
     const sw = await request.get('/sw.js')
     expect(sw.status()).toBe(200)

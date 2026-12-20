@@ -22,15 +22,6 @@ export interface Entry {
   mtime: string
 }
 
-export interface TrashEntry {
-  id: string
-  name: string
-  path: string
-  deletedAt: string
-  isDir: boolean
-  size: number
-}
-
 /** 走接口的后端操作封装（与页面同源） */
 export class NasApi {
   constructor(readonly ctx: APIRequestContext) {}
@@ -68,39 +59,11 @@ export class NasApi {
     return { status: 200, entry: (await res.json()) as Entry }
   }
 
-  async remove(paths: string[]): Promise<string[]> {
+  /** 删除。没有回收站，删掉就找不回来：只用来删测试自己建的东西 */
+  async remove(paths: string[]): Promise<void> {
     const res = await this.ctx.post('/api/fs/delete', { data: { paths } })
-    if (res.status() !== 200) throw new Error(`delete 失败: HTTP ${res.status()}`)
-    const json = (await res.json()) as { ids: string[] }
-    return json.ids
-  }
-
-  async trashList(): Promise<TrashEntry[]> {
-    const res = await this.ctx.get('/api/trash/list')
-    expect(res.status()).toBe(200)
-    const json = (await res.json()) as { entries: TrashEntry[] }
-    return json.entries
-  }
-
-  async restore(ids: string[]): Promise<void> {
-    const res = await this.ctx.post('/api/trash/restore', { data: { ids } })
-    if (res.status() !== 200) throw new Error(`restore 失败: HTTP ${res.status()}`)
-  }
-
-  async purge(ids: string[]): Promise<void> {
-    const res = await this.ctx.post('/api/trash/delete', { data: { ids } })
-    // 彻底删除成功时接口回 204（没有正文）。原来这里按 200 判断，一直当成失败，
-    // 测试的收尾于是静默跳过，回收站里留下测试条目
-    if (res.status() !== 204) throw new Error(`trash delete 失败: HTTP ${res.status()}`)
-  }
-
-  /** 清理回收站里属于 prefix（目录或前缀路径）的条目，不碰其他内容 */
-  async purgeUnder(prefix: string): Promise<void> {
-    const entries = await this.trashList()
-    const ids = entries
-      .filter((e) => e.path === prefix || e.path.startsWith(prefix + '/'))
-      .map((e) => e.id)
-    if (ids.length > 0) await this.purge(ids)
+    // 成功时回 204（没有正文）
+    if (res.status() !== 204) throw new Error(`delete 失败: HTTP ${res.status()}`)
   }
 
   async raw(path: string): Promise<{ status: number; body: Buffer; headers: Record<string, string> }> {
@@ -226,16 +189,11 @@ export const test = base.extend<{ api: NasApi; workFolder: string }>({
     const name = 'e2e-' + makeStamp()
     await api.mkdir('', name)
     await use(name)
-    // 收尾：删除工作目录并清掉它在回收站里的条目（不碰目录以外的任何内容）
+    // 收尾：删掉工作目录（没有回收站，删了就没了；只动这个目录，不碰别的）
     try {
       await api.remove([name])
     } catch {
-      /* 可能已被测试删除 */
-    }
-    try {
-      await api.purgeUnder(name)
-    } catch {
-      /* 忽略清理失败，避免掩盖用例本身的错误 */
+      /* 可能已被测试删除；清理失败也不掩盖用例本身的错误 */
     }
   },
 })

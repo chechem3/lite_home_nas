@@ -24,8 +24,7 @@ if [ "$WEBAPP_DIR/frontend/dist/index.html" -nt "$EXE" ]; then
   exit 1
 fi
 
-# 临时目录转成 Windows 风格绝对路径传给程序。回收站放在共享目录里面（root/.trash），
-# 和板子上的摆法一样（硬盘的根目录是共享目录，回收站是它下面的 .trash）；程序启动时自己把它建出来
+# 临时目录转成 Windows 风格绝对路径传给程序
 TMP="$(mktemp -d -t nasweb-e2e-XXXXXXXX)"
 TMPWIN="$(cygpath -m "$TMP")"
 mkdir -p "$TMP/root" "$TMP/data"
@@ -42,8 +41,8 @@ else
 fi
 
 CONFIG="$TMP/config.json"
-printf '{"root":"%s/root","trash":"%s/root/.trash","data_dir":"%s/data","http_addr":"127.0.0.1:%s","username":"cat","password_hash":"%s"}' \
-  "$TMPWIN" "$TMPWIN" "$TMPWIN" "$PORT" "$HASH" > "$CONFIG"
+printf '{"root":"%s/root","data_dir":"%s/data","http_addr":"127.0.0.1:%s","username":"cat","password_hash":"%s"}' \
+  "$TMPWIN" "$TMPWIN" "$PORT" "$HASH" > "$CONFIG"
 
 PID=""
 cleanup() {
