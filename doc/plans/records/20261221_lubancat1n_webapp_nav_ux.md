@@ -1,14 +1,14 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：系统返回键、滚动位置、图片查看手势
 summary: 修三处在手机上用着别扭的地方：预览、对话框、菜单开着时按系统返回只关掉它而不离开当前文件夹；回到看过的文件夹时回到原来的滚动位置；图片双击放大（现在在手机上无效），并把查看图片的手势补齐；另外加一个明显的“选择”入口（多选其实一直有，只是藏得深）
-status: Locked         # Idea / Draft / Locked / Done
+status: Done            # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
 packages: [webapp]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（电脑上没有 gh，开不了 PR；本地快进合并后推送，见 Result）
 ---
 
 ## Why
@@ -190,3 +190,7 @@ webapp/e2e/                     端到端用例：返回键、滚动位置、图
 6. 更新 `webapp/README.md` 和根目录 `README.md`；实现报告。
 
 ## Result
+
+2026-12-21：实现完成，本地快进合并到 `master`（提交 `37bcb91`，功能分支已删）。电脑上没有 `gh`，开不了 PR，和前两轮一样本地合并后推送。板上运行的版本是 `3d2cf91.202612210717`。验收检查 N1–N7、S1–S4、Z1–Z6、P1–P3、T1–T4 全部通过：本机端到端设了密码 97 通过 3 跳过、不设密码 93 通过 7 跳过；打到板子上 93 通过 7 跳过；板子硬盘上没有留下测试目录。
+
+计划之外的三处：浏览器自带的滚动恢复要关掉，不然它和新做的恢复打架；离开文件页去“设置”时，组件卸载那一刻路由已经变了，要靠进入文件夹时记下的名字；“输入框按回车等于确定”原来就有，这次只补了手机键盘上回车键的文字提示。真手机上的返回手势、独立应用里的返回键、双指捏合的手感还没有亲手试，等本人在手机上确认。实现报告：`doc/plans/records/20261221_lubancat1n_webapp_nav_ux_plan/implementation.md`。
