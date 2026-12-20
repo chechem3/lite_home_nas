@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Entry } from '../types'
 import { fsDelete, fsList, fsMkdir, fsMove, fsCopy, fsRename, fsSearch } from '../api/fs'
 import { errMsg } from '../api/http'
@@ -15,6 +15,8 @@ import {
   openPreview,
   promptDialog,
 } from '../stores/ui'
+import { useOverlay } from '../utils/overlayHistory'
+import { navKind, rememberScroll, restoreY } from '../utils/scrollMemory'
 import { classify, kindLabel } from '../utils/filetype'
 import { formatDate, formatSize } from '../utils/format'
 import { baseName, isInsideOrSelf, parentOf } from '../utils/path'
@@ -36,7 +38,9 @@ const entries = ref<Entry[]>([])
 const loading = ref(true)
 const errorText = ref('')
 const selection = ref(new Set<string>())
-const selectMode = computed(() => selection.value.size > 0)
+/** 点了顶栏的“选择”以后为真：还没选中任何东西时也留在多选里 */
+const selecting = ref(false)
+const selectMode = computed(() => selecting.value || selection.value.size > 0)
 // 客户端统一排序：文件夹始终在前，排序键/方向变化时无需重新请求
 const visible = computed(() => sortEntries(entries.value, settings.sort, settings.order))
 const selectedPaths = computed(() => Array.from(selection.value))
@@ -62,14 +66,47 @@ async function load(): Promise<void> {
   }
 }
 
-watch(dirPath, () => {
-  selection.value = new Set()
-  void load()
+watch(dirPath, (_now, prev) => {
+  void showDir(prev)
 })
 
+/* ---------- 滚动位置 ---------- */
+// 回到看过的文件夹（返回、前进）时回到离开时的位置；新进入一个文件夹时从顶部开始。
+// 浏览器自己也会在回退时恢复滚动位置，但那时列表还没加载出来，恢复不了，反而把位置弄乱（所以路由里把它关了）。
+const showBackTop = ref(false)
+/** 现在显示的是哪个文件夹。离开时用它记滚动位置：那时路由已经变了，不能再问路由 */
+let shownDir = ''
+
+async function showDir(prev: string): Promise<void> {
+  const kind = navKind()
+  if (prev !== dirPath.value) rememberScroll(prev, window.scrollY)
+  shownDir = dirPath.value
+  const y = restoreY(dirPath.value, kind)
+  if (y === null) window.scrollTo(0, 0)
+  selecting.value = false
+  selection.value = new Set()
+  await load()
+  await nextTick()
+  if (y !== null) window.scrollTo(0, y)
+}
+
+function onScroll(): void {
+  showBackTop.value = window.scrollY > 600
+}
+
+function toTop(): void {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 onMounted(() => {
-  void load()
+  void showDir(dirPath.value)
   httpTipDismissed.value = localStorage.getItem('nasweb.httpTip') === '1'
+  window.addEventListener('scroll', onScroll, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  rememberScroll(shownDir, window.scrollY)
+  window.removeEventListener('scroll', onScroll)
 })
 
 // 有文件上传到当前目录时自动刷新
@@ -106,9 +143,18 @@ function selectAllVisible(): void {
   }
 }
 
+/** 顶栏的“选择”：直接进入多选，再点条目来选（不用非得长按） */
+function enterSelect(): void {
+  selecting.value = true
+}
+
 function exitSelect(): void {
+  selecting.value = false
   selection.value = new Set()
 }
+
+// 多选状态是一种浮层：开着时按系统返回只是退出多选，还留在原来的文件夹
+useOverlay(selectMode, exitSelect)
 
 /* ---------- 打开 / 下载 ---------- */
 function onRowActivate(e: Entry): void {
@@ -358,6 +404,9 @@ function closeSearch(): void {
   searchOpen.value = false
 }
 
+// 搜索层是一种浮层：开着时按系统返回只是关掉它，还留在原来的文件夹
+useOverlay(searchOpen, closeSearch)
+
 async function doSearch(): Promise<void> {
   const kw = q.value.trim()
   if (kw === '') return
@@ -408,6 +457,7 @@ function goParent(): void {
         </button>
         <div v-else class="topbar-logo"><Icon name="cloud" :size="26" /></div>
         <h1 class="topbar-title">{{ title }}</h1>
+        <button class="icon-btn" aria-label="选择" title="选择" data-testid="files-select" @click="enterSelect"><Icon name="check-circle" :size="22" /></button>
         <button class="icon-btn" aria-label="搜索" data-testid="files-search" @click="openSearch"><Icon name="search" :size="22" /></button>
         <button class="icon-btn" aria-label="更多" data-testid="files-more" @click="moreOpen = true"><Icon name="dots" :size="22" /></button>
       </template>
@@ -489,6 +539,11 @@ function goParent(): void {
     <!-- 悬浮按钮 -->
     <button v-if="!selectMode && !searchOpen" class="fab" aria-label="添加" data-testid="fab-add" @click="fabOpen = true">
       <Icon name="plus" :size="26" />
+    </button>
+
+    <!-- 列表很长时回到顶部（在悬浮按钮上面） -->
+    <button v-if="showBackTop && !selectMode && !searchOpen" class="back-top" aria-label="回到顶部" data-testid="back-top" @click="toTop">
+      <Icon name="arrow-up" :size="22" />
     </button>
 
     <!-- 多选操作栏 -->

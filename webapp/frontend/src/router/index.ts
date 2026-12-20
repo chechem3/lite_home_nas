@@ -6,6 +6,8 @@
  */
 import { reactive } from 'vue'
 import { decodePath, encodePath } from '../utils/path'
+import { closeAllOverlays, historySettled, initOverlayHistory, overlayDepth } from '../utils/overlayHistory'
+import { setNavKind } from '../utils/scrollMemory'
 
 export type RouteName = 'login' | 'files' | 'settings' | 'install'
 
@@ -50,24 +52,59 @@ function applyHash(hash: string): void {
   Object.assign(route, parseHash(hash))
 }
 
+/**
+ * 这次 hashchange 是不是 navigate 自己改地址引起的。
+ * 它和浏览器的后退、前进走的是同一个事件（hashchange），要分开：后者才需要恢复滚动位置。
+ */
+let selfNav = false
+
 function sync(): void {
+  setNavKind(selfNav ? 'push' : 'traverse')
+  selfNav = false
   applyHash(location.hash)
 }
 
 window.addEventListener('hashchange', sync)
+initOverlayHistory()
+
+function go(hash: string): void {
+  setNavKind('push')
+  applyHash(hash)
+  if (location.hash !== hash) {
+    selfNav = true
+    location.hash = hash
+  }
+}
 
 /**
  * 跳转（产生历史记录）。
+ * 有浮层（预览、对话框、菜单、搜索）开着时，先把它们关干净、等它们的历史记录退掉，再改地址。
+ * 不这样的话，新页面会压在浮层的记录后面，以后按返回会先回到一条“页面没变”的记录上。
  * 先同步更新 route 再改 hash：hashchange 是异步事件，若只依赖它，
  * 跳转后立刻挂载的视图会拿到旧路由（登录跳转时会导致列表不加载）。
  */
 export function navigate(hash: string): void {
-  applyHash(hash)
-  if (location.hash !== hash) location.hash = hash
+  if (overlayDepth() === 0 && historySettled()) {
+    go(hash)
+    return
+  }
+  void closeAllOverlays().then(() => go(hash))
 }
 
-/** 替换当前记录（不产生历史记录），用于登录守卫重定向 */
+/**
+ * 替换当前记录（不产生历史记录），用于登录守卫重定向。同样先把浮层关干净。
+ * 没有浮层时必须同步改掉 route：登录成功的那一下，文件页在路由更新之后才挂载，列表才会加载。
+ */
 export function replaceHash(hash: string): void {
+  if (overlayDepth() === 0 && historySettled()) {
+    doReplace(hash)
+    return
+  }
+  void closeAllOverlays().then(() => doReplace(hash))
+}
+
+function doReplace(hash: string): void {
+  setNavKind('push')
   applyHash(hash)
   if (location.hash === hash) return
   const url = new URL(location.href)

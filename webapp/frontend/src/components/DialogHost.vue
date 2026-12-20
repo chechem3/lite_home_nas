@@ -3,14 +3,20 @@ import { nextTick, ref, watch } from 'vue'
 import type { Entry } from '../types'
 import { fsList } from '../api/fs'
 import { errMsg } from '../api/http'
-import { route } from '../router'
 import { cancelDialog, closeDialog, dialog } from '../stores/ui'
+import { useOverlay } from '../utils/overlayHistory'
 import { baseName, parentOf, segmentsOf } from '../utils/path'
 import FileIcon from './FileIcon.vue'
 import Icon from './Icon.vue'
 
 const inputEl = ref<HTMLInputElement | null>(null)
 const input = ref('')
+
+// 对话框是一种浮层：开着时按系统返回等于点“取消”，页面不动
+useOverlay(
+  () => dialog.value !== null,
+  () => cancelDialog()
+)
 
 // 文件夹选择器状态
 const fpPath = ref('')
@@ -30,11 +36,6 @@ watch(dialog, async (d) => {
     fpDirs.value = []
     void loadDirs('')
   }
-})
-
-// 路由变化（含系统返回键）时按“取消”关闭对话框
-watch(route, () => {
-  if (dialog.value !== null) cancelDialog()
 })
 
 async function loadDirs(path: string): Promise<void> {
@@ -144,6 +145,7 @@ function fpJump(p: string): void {
               v-model="input"
               class="dlg-input"
               :placeholder="dialog.placeholder"
+              enterkeyhint="done"
               data-testid="dlg-input"
               @keydown.enter.prevent="resolvePrompt(true)"
               @keydown.esc="resolvePrompt(false)"

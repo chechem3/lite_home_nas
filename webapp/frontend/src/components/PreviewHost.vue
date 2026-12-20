@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { fsText } from '../api/fs'
 import { errMsg } from '../api/http'
 import { rawUrl } from '../api/urls'
-import { route } from '../router'
 import { closePreview, preview } from '../stores/ui'
+import { useOverlay } from '../utils/overlayHistory'
 import { classify, kindLabel } from '../utils/filetype'
 import { formatDate, formatSize } from '../utils/format'
 import { triggerDownload } from '../utils/download'
@@ -32,11 +32,16 @@ const textError = ref('')
 // 音视频加载失败（不支持的编码等）
 const mediaFailed = ref(false)
 
+// 预览是一种浮层：开着时按系统返回只退出预览，留在原来的文件夹（锁住页面滚动也由它统一管）
+useOverlay(
+  () => preview.value !== null,
+  () => closePreview()
+)
+
 watch(preview, async (p) => {
   textData.value = null
   textError.value = ''
   mediaFailed.value = false
-  document.body.classList.toggle('no-scroll', p !== null)
   if (!p) return
   if (classify(p.entry.name) === 'text') {
     try {
@@ -45,15 +50,6 @@ watch(preview, async (p) => {
       textError.value = errMsg(e)
     }
   }
-})
-
-onUnmounted(() => {
-  document.body.classList.remove('no-scroll')
-})
-
-// 路由变化（含系统返回键）时自动关闭预览
-watch(route, () => {
-  if (preview.value !== null) closePreview()
 })
 
 function download(): void {

@@ -471,6 +471,24 @@ img {
   transform: scale(0.96);
 }
 
+/* 列表很长时出现在悬浮按钮上方的“回到顶部” */
+.back-top {
+  position: fixed;
+  right: 22px;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 88px);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  z-index: 34;
+}
+
 .sel-bar {
   position: fixed;
   left: 12px;

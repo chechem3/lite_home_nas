@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, watch } from 'vue'
+import { useOverlay } from '../utils/overlayHistory'
 
 const props = defineProps<{
   open: boolean
@@ -10,16 +10,11 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-watch(
+// 底部菜单是一种浮层：开着时按系统返回只关掉它（锁住页面滚动也由它统一管）
+useOverlay(
   () => props.open,
-  (open) => {
-    document.body.classList.toggle('no-scroll', open)
-  }
+  () => emit('close')
 )
-
-onUnmounted(() => {
-  document.body.classList.remove('no-scroll')
-})
 </script>
 
 <template>
