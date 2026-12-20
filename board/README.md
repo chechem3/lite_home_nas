@@ -1,40 +1,46 @@
 # 鲁班猫家庭网盘：局域网文件共享与 Web 应用
 
-鲁班猫 1N 上的 `/srv/nas/share` 是家里共用的存储目录，有两种用法，读写的是同一批文件：
+鲁班猫 1N 接一块 USB 硬盘，硬盘的根目录 `/srv/nas/disk` 是家里共用的存储，有两种用法，读写的是同一批文件：
 
 - **文件共享**：用 Samba 以共享名 `share` 共享给 Windows、macOS、手机、电视盒子，设备可以用 `lubancat.local` 这个名字找到板子。
 - **网页应用**：浏览器打开 `https://192.168.31.98`（或 `http://192.168.31.98`），手机优先的界面，能浏览、搜索、上传、下载、预览、整理文件，有回收站，还能添加到手机主屏幕当独立应用用。
 
-两边共用一个账号：账号名是板子上的系统用户 `cat`，密码是一个单独的密码（和系统登录密码无关，下文叫“共享密码”）。网页应用登录用的也是它。
+家里用，所以网页应用**不设密码**，打开就能用（只在局域网里，路由器不要把它暴露到外网）。想设密码的话见下面“密码”。文件共享一直要密码：账号是板子上的系统用户 `cat`，密码是一个单独的密码（和系统登录密码无关，下文叫“共享密码”）。
 
-为什么做、方案怎么定的见两份计划：[文件共享](../doc/plans/records/20261220_lubancat1n_lan_fileshare.md)、[Web 应用](../doc/plans/records/20261220_lubancat1n_webapp.md)。实现过程和测试结果见对应的实现报告：[文件共享](../doc/plans/records/20261220_lubancat1n_lan_fileshare_plan/implementation.md)、[Web 应用](../doc/plans/records/20261220_lubancat1n_webapp_plan/implementation.md)。网页应用本身的开发说明在 [webapp/README.md](../webapp/README.md)。
+没接硬盘时，存储是板载存储上的 `/srv/nas/share`（只有 7GB，放不了多少东西），其余用法一样。
+
+为什么做、方案怎么定的见三份计划：[文件共享](../doc/plans/records/20261220_lubancat1n_lan_fileshare.md)、[Web 应用](../doc/plans/records/20261220_lubancat1n_webapp.md)、[硬盘与不设密码](../doc/plans/records/20261220_lubancat1n_disk_passwordless.md)。实现过程和测试结果见对应的实现报告（在各自计划同名的 `_plan` 目录下）。网页应用本身的开发说明在 [webapp/README.md](../webapp/README.md)。
 
 ## 文件
 
 | 文件 | 在哪里运行 | 作用 |
 |---|---|---|
 | `apply.sh` | 电脑 | 入口：把仓库的当前提交同步到板子，再执行一个板端脚本 |
+| `25-disk.sh` | 板子 | 把 USB 硬盘挂载到 `/srv/nas/disk`；可重复执行 |
 | `10-samba.sh` | 板子 | 安装并配置 Samba 与 Avahi；可重复执行 |
 | `30-webapp.sh` | 板子 | 安装并配置网页应用 nasweb（账号、程序、证书、服务）；可重复执行 |
 | `20-link.sh` | 板子 | 网口限速到 100Mbps 或恢复；可重复执行 |
-| `uninstall.sh` | 板子 | 回滚：停用服务、移除配置（网口限速不受影响） |
+| `uninstall.sh` | 板子 | 回滚：停用服务、移除配置和硬盘挂载（网口限速不受影响） |
 | `files/nas-share.conf` | — | 共享定义的模板 |
 | `files/nasweb.service`、`files/nasweb-config.json` | — | 网页应用的 systemd 单元和配置模板 |
+| `files/nas-disk-mount-timeout.conf` | — | 硬盘挂载单元的超时设置（这块板子的系统默认只给 10 秒，机械硬盘唤醒不够用） |
 | `files/nas-link-speed.sh` | — | 网口限速用的 NetworkManager 事件脚本 |
-| `board.env.example` | 电脑 | 板子地址和密码的样例；真实值放 `board.env`（不进 git） |
+| `board.env.example` | 电脑 | 板子地址、密码和硬盘 UUID 的样例；真实值放 `board.env`（不进 git） |
 
 ## 部署
 
 1. 让电脑能 SSH 到板子。建议先把电脑的公钥装到板子的 `cat` 账号下，之后不用每次输密码：
    `ssh-copy-id cat@192.168.31.98`
-2. 准备配置：`cp board/board.env.example board/board.env`，填好板子地址和想用的共享密码。
-3. 提交要部署的改动，然后在电脑上执行：
+2. 插好硬盘。**这块板子上硬盘要插 USB 2.0 口**：插在 USB 3.0 口上会反复掉线。
+3. 准备配置：`cp board/board.env.example board/board.env`，填好板子地址、共享密码和硬盘的 UUID（在板子上执行 `lsblk -o NAME,UUID` 能看到）。
+4. 提交要部署的改动，然后在电脑上执行：
 
    ```bash
-   board/apply.sh samba      # 文件共享（第一次会在板子上装 git、建好仓库副本）
-   webapp/build.sh           # 编译网页应用（电脑上要有 Go 和 Node.js，见 webapp/README.md）
-   board/apply.sh webapp     # 网页应用
-   board/apply.sh net-100m   # 网口限速到 100Mbps：这块板子的网线用千兆会丢包，不做的网页会慢得没法用
+   board/apply.sh disk        # 挂载硬盘（第一次会装 ntfs-3g，用来读写 Windows 格式的 NTFS 硬盘）
+   board/apply.sh samba       # 文件共享（第一次会在板子上装 git、建好仓库副本）
+   webapp/build.sh            # 编译网页应用（电脑上要有 Go 和 Node.js，见 webapp/README.md）
+   board/apply.sh webapp      # 网页应用
+   board/apply.sh net-100m    # 网口限速到 100Mbps：这块板子的网线用千兆会丢包，不做的网页会慢得没法用
    ```
 
 注意：
@@ -43,16 +49,29 @@
 - 第一次执行会在板子上装 git，并建两份仓库副本：`~/lubancat-nas.git`（裸仓库，接收推送）和 `~/lubancat-nas`（工作副本，脚本从这里运行）。电脑这边会多一个名叫 `board` 的远端，指向板上的裸仓库。它只是局域网内电脑到板子的同步通道，不是项目的远端仓库。
 - 网页应用的可执行文件是编译出来的，不进 git，部署时用 scp 传到板子。
 - 每一步都可以重复执行。已经是目标状态时，最后会打印“已是目标状态，无需改动”。
-- 必须先部署文件共享，再部署网页应用：网页应用用的是文件共享建的用户组 `nas` 和共享目录。
+- 顺序是 `disk` → `samba` → `webapp`：文件共享和网页应用用的目录在硬盘上，要先挂好；网页应用用的是文件共享建的用户组 `nas`。
+- 不用硬盘的话去掉 `disk` 这一步，并且 `board.env` 里不要填 `DISK_UUID`。
 - 板子重刷系统后，从第 1 步重来即可。
 
-## 改密码
+## 密码
 
-改 `board/board.env` 里的 `SMB_PASSWORD`，再各执行一次 `board/apply.sh samba` 和 `board/apply.sh webapp`。各设备上保存的旧密码会失效，需要重新输入；网页应用里已经登录的也要重新登录。
+- **网页应用**：默认不设密码。`board.env` 里的 `WEB_PASSWORD` 留空（`WEB_PASSWORD=`）就是不设密码；写上一个密码就用它；这一项不写，网页应用的密码和共享密码一样。改了以后执行一次 `board/apply.sh webapp`。
+- **文件共享**：改 `board.env` 里的 `SMB_PASSWORD`，再各执行一次 `board/apply.sh samba` 和 `board/apply.sh webapp`。各设备上保存的旧密码会失效，需要重新输入；网页应用里已经登录的也要重新登录。
+
+## 用 USB 硬盘做存储
+
+- **怎么挂**：`board/apply.sh disk` 按分区 UUID 找到硬盘，写进 `/etc/fstab`，开机时由系统自动挂载，重启不用管。盘不在时系统照常启动（`nofail`）。硬盘上的数据不动：不格式化、不改分区。
+- **权限**：NTFS 这种 Windows 格式的盘没有 Linux 的属主和权限位，挂载时统一指定：硬盘上的文件都算共享账号 `cat` 的，属组 `nas`，同组可写。所以文件共享和网页应用都能读写整个盘。
+- **机械硬盘唤醒慢**：硬盘闲一会儿会停转，下次访问要先唤醒，头几秒没反应是正常的。开机挂载的超时单独放宽到了 120 秒（系统默认只有 10 秒）。
+- **开机以后才插上的硬盘**：系统不会自己挂，执行一次 `board/apply.sh disk`。反过来，正在用的时候不要直接拔：先在板子上 `sudo umount /srv/nas/disk`。
+- **换了一块盘**：改 `board.env` 里的 `DISK_UUID`，再执行 `board/apply.sh disk`（以及 `samba`、`webapp`）。
+- **这块盘上网页应用有两处做不到**（NTFS 的限制，格成 ext4 就没有）：
+  - 网页上传的文件不保留原来的修改时间（是上传时的时间）。通过文件共享从 Windows 拷进去的不受影响。
+  - 网页里的“最近”不是全盘的：盘上文件很多，全走一遍要一分钟以上，所以只看最近改动过的那部分文件夹，页面下面会提示。搜索也一样，只搜了几秒钟能搜到的那一部分，想搜全就进到具体的文件夹里再搜。
 
 ## 在手机上用网页应用
 
-浏览器打开 `https://192.168.31.98`，输入共享密码。要把它像 App 一样放到主屏幕：
+浏览器打开 `https://192.168.31.98`，打开就是文件页（设了密码的话先输密码）。要把它像 App 一样放到主屏幕：
 
 1. **安装板子的证书**（只需要一次）：在应用里进“设置 → 安装到主屏幕 → 查看方法”，按里面的分步指引做；或者直接用浏览器打开 `https://192.168.31.98/ca.crt` 下载证书，再到系统设置里把它装成 CA 证书并信任。安卓和 iPhone 的菜单路径不完全一样，应用里的指引页面写了两种。
 2. **添加到主屏幕**：安卓用 Chrome 打开 `https://192.168.31.98`，菜单里选“安装应用”或“添加到主屏幕”；iPhone 用 Safari 的“分享 → 添加到主屏幕”。支持一键安装的浏览器，应用的设置页上会直接出现“安装到主屏幕”按钮。
@@ -68,11 +87,13 @@
 board/apply.sh uninstall
 ```
 
-停止并取消开机自启 `nasweb`、`smbd`、`nmbd`、`avahi-daemon`，移除共享配置和主配置里的 `include`。网口限速是板子网络的固定设置，不属于这次回滚，保持不变。共享目录里的文件、已安装的软件包、用户组 `nas`、两份仓库副本都保留。网页应用的程序、配置、证书、运行账号和缩略图缓存也都保留。之后依次执行 `board/apply.sh samba`、`board/apply.sh webapp` 可以恢复。
+停止并取消开机自启 `nasweb`、`smbd`、`nmbd`、`avahi-daemon`，移除共享配置和主配置里的 `include`，最后卸载硬盘、从 `/etc/fstab` 移除它的那一行（硬盘上的数据不动）。网口限速是板子网络的固定设置，不属于这次回滚，保持不变。硬盘和共享目录里的文件、已安装的软件包、用户组 `nas`、两份仓库副本都保留。网页应用的程序、配置、证书、运行账号和缩略图缓存也都保留。之后按 `disk`、`samba`、`webapp` 的顺序再执行一遍可以恢复。
 
 ## 验收
 
-下文用 `<密码>` 代表 `board.env` 里的 `SMB_PASSWORD`。标着“cmd”的命令要在 Windows 的命令提示符或 PowerShell 里执行：Git Bash 会把开头的 `\\` 折叠成单个 `\`，导致“系统错误 67”。
+下文用 `<密码>` 代表 `board.env` 里的 `SMB_PASSWORD`，`<共享目录>` 代表 `/srv/nas/disk`（没接硬盘时是 `/srv/nas/share`）。标着“cmd”的命令要在 Windows 的命令提示符或 PowerShell 里执行：Git Bash 会把开头的 `\\` 折叠成单个 `\`，导致“系统错误 67”。
+
+网页应用那一组按“设了密码”的情况写。不设密码时：W2 直接是文件页，W3 是 `200`，W4、W5 不用做。
 
 文件共享：
 
@@ -80,7 +101,7 @@ board/apply.sh uninstall
 |---|---|---|
 | S1 | `ssh cat@192.168.31.98 'systemctl is-active smbd nmbd avahi-daemon'` | 三行 `active` |
 | S2 | `ssh cat@192.168.31.98 "smbclient -L localhost -U 'cat%<密码>'"` | 列表里有一行共享名 `share`、类型 `Disk` |
-| S3 | cmd：`net use \\192.168.31.98\share /user:cat <密码>`，往里写一个文本文件；板上 `stat -c %U:%G:%a /srv/nas/share/<文件名>`；最后删除文件，cmd：`net use \\192.168.31.98\share /delete` | 写入成功；板上是 `cat:nas:664`；删除后两边都看不到 |
+| S3 | cmd：`net use \\192.168.31.98\share /user:cat <密码>`，往里写一个文本文件；板上 `stat -c %U:%G:%a <共享目录>/<文件名>`；最后删除文件，cmd：`net use \\192.168.31.98\share /delete` | 写入成功；板上是 `cat:nas:664`（硬盘上是 `cat:nas:775`）；删除后两边都看不到 |
 | S4 | `ping -n 2 lubancat.local` | 有回复（Windows 可能解析到板子的 IPv6 链路本地地址 `fe80::…`，属正常） |
 | S5 | `ssh cat@192.168.31.98 "smbclient //localhost/share -U 'cat%wrong-password' -c ls"` | 失败，`NT_STATUS_LOGON_FAILURE` |
 | S6 | `ssh cat@192.168.31.98 "smbclient //localhost/share -N -c ls"` | 失败，`NT_STATUS_ACCESS_DENIED` |
@@ -97,13 +118,13 @@ board/apply.sh uninstall
 | W3 | 未登录直接请求接口：`curl -sk -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="` | `401` |
 | W4（预期 FAIL） | 错误密码：`curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"password":"wrong-password"}' $base/api/login` | `401` |
 | W5 | 正确密码：`curl -sk -c /tmp/jar -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"password":"<密码>"}' $base/api/login`；再 `curl -sk -b /tmp/jar -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="` | `204`；`200`，正文是含 `entries` 的 JSON |
-| W6 | 网页里新建文件夹、上传一个文件、改名；板上 `stat -c %U:%G:%a /srv/nas/share/<文件名>`；删除后到回收站里恢复 | 每一步成功；文件是 `nasweb:nas:664`；恢复后回到原处 |
+| W6 | 网页里新建文件夹、上传一个文件、改名；板上 `stat -c %U:%G:%a <共享目录>/<文件名>`；删除后到回收站里恢复 | 每一步成功；板载存储上是 `nasweb:nas:664`，硬盘上是 `cat:nas:775`；恢复后回到原处 |
 | W7 | 两边互通：资源管理器往 `\\192.168.31.98\share` 里放一张图片，网页里能看到并有缩略图；网页上传的文件，资源管理器里能打开 | 两边都能看到并读到对方的文件 |
 | W8 | 网页里上传一个较大的文件，中途让它出错（比如暂时断开电脑或手机的网络再连上），等它自动重试或点重试；传完后打开文件 | 接着已经传的部分继续，传完后文件完好 |
 | W9 | 网页里点开一个视频拖动进度条 | 能跳到中间播放 |
 | W10（预期 FAIL） | 越界：`curl -sk -b /tmp/jar -o /dev/null -w '%{http_code}' "$base/api/raw?path=../../etc/passwd"` | `400`，不返回文件内容 |
 | W11 | 多选几个文件（或一个文件夹）点“下载” | 得到一个 zip，解压出来就是选中的文件 |
-| W12 | 网页里的搜索框输入文件名；“最近”页面 | 搜得到子目录里的文件；最近按修改时间从新到旧 |
+| W12 | 网页里的搜索框输入文件名；“最近”页面 | 搜得到子目录里的文件；最近按修改时间从新到旧。盘上文件很多时两边都只看了一部分，页面上有提示 |
 | W13 | `ssh cat@192.168.31.98 "sudo openssl x509 -in /etc/nasweb/certs/server.crt -noout -dates -ext subjectAltName"`；`sudo openssl verify -CAfile /etc/nasweb/certs/ca.crt /etc/nasweb/certs/server.crt` | SAN 含 `DNS:lubancat.local` 和板子的 IP；有效期不超过 825 天；`OK` |
 | W14 | 手机 Chrome 打开 `$base`，浏览器菜单里出现“安装应用”；`curl -sk -I $base/sw.js` 里有 `Service-Worker-Allowed: /` | 能安装到主屏幕 |
 
@@ -111,12 +132,25 @@ board/apply.sh uninstall
 
 | ID | 检查 | 期望 |
 |---|---|---|
-| T3 | `cd webapp/frontend && npm run test:e2e` | 全部通过 |
-| T4 | `cd webapp/e2e && E2E_BASE_URL=$base E2E_PASSWORD='<密码>' npm test` | 全部通过 |
-| R1 | 不重新编译，连续两次 `board/apply.sh webapp` | 第二次输出“无需改动” |
-| R2 | `board/apply.sh uninstall` 后 `ssh cat@192.168.31.98 'systemctl is-active nasweb'`；再 `board/apply.sh samba`、`board/apply.sh webapp` | `inactive`；文件共享和网页应用都恢复，共享目录里的文件还在 |
+| T3 | 设了密码：`cd webapp/e2e && npm test`；不设密码：`cd webapp/e2e && E2E_NO_PASSWORD=1 npm test` | 全部通过（不设密码时，只有设了密码才有意义的几个用例是跳过的） |
+| T4 | `cd webapp/e2e && E2E_BASE_URL=$base E2E_PASSWORD= npm test`（板子上设了密码时写上密码） | 同 T3 里对应的那一种 |
+| R1 | 不重新编译，连续两次 `board/apply.sh disk`、`webapp` | 第二次都输出“无需改动” |
+| R2 | `board/apply.sh uninstall` 后 `ssh cat@192.168.31.98 'systemctl is-active nasweb'`；再按 `disk`、`samba`、`webapp` 的顺序执行 | `inactive`；三个都恢复，硬盘和共享目录里的文件还在 |
 
 两个服务重启后仍然通过，说明开机自启正常。
+
+硬盘（在电脑上执行；`<共享目录>` 同上）：
+
+| ID | 检查 | 期望 |
+|---|---|---|
+| D1 | `ssh cat@192.168.31.98 'findmnt /srv/nas/disk; df -h /srv/nas/disk; stat -c "%U:%G %a" /srv/nas/disk'` | 文件系统是 `fuseblk`（ntfs-3g），读写；容量是硬盘的大小；根目录是 `cat:nas 775` |
+| D2 | 浏览器打开 `$base` | 不用输密码，直接进文件页，看到的是硬盘根目录下原有的文件夹，没有 `$RECYCLE.BIN`、`System Volume Information` 和 `.trash` |
+| D3 | `curl -sk -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="`（不带登录信息） | `200` |
+| D4 | 经网页新建文件夹、上传文件、删除、到回收站恢复；板上 `ls /srv/nas/disk`、`ls /srv/nas/disk/.trash` | 文件在硬盘上；删除的在 `.trash` 里；恢复后回到原处 |
+| D5 | 资源管理器打开 `\\192.168.31.98\share`，放一个文件进去；网页里刷新 | 共享里是硬盘根目录的内容，看不到那三个文件夹；网页里能看到新放的文件 |
+| D6 | 连续两次 `board/apply.sh disk`、`samba`、`webapp` | 第二次都是“已是目标状态，无需改动。” |
+| D7 | `board/apply.sh uninstall` 后 `findmnt /srv/nas/disk` 没有输出、`grep -c lubancat-nas /etc/fstab` 为 0；再按顺序部署三个步骤 | 挂载移除、硬盘上的文件还在；重新部署后 D1–D4 通过 |
+| D8（预期 FAIL） | 把 `DISK_UUID` 改成一个不存在的值，执行 `board/apply.sh disk` | 提示找不到硬盘，退出码非零，板子没有被改动 |
 
 ## 各设备怎么连接文件共享
 
@@ -133,9 +167,14 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 - **网页很慢、大文件传到一半就停，或者共享拷贝也很慢**：多半是网口协商到了千兆。这块板子接的网线在千兆下丢包 15%～25%，所以板子的网口固定用 100Mbps（`board/apply.sh net-100m`，下载、上传约 11MB/s，重启后保持）。检查：`ssh cat@192.168.31.98 'cat /sys/class/net/eth0/speed'` 应该是 `100`；是 `1000` 就执行一次 `board/apply.sh net-100m`。换了好的网线、确认千兆不丢包之后，可以用 `board/apply.sh net-auto` 恢复千兆。不要用“关闭自协商、强制 100Mbps”的办法：路由器那一侧会回落到半双工，速度反而减半。
 - **手机浏览器提示证书不受信任**：还没装板子的 CA 证书，见上面“在手机上用网页应用”。
 - **Chrome 菜单里没有“安装应用”**：要用 `https://` 打开、装过证书，并且在这个页面上停留一会儿。不行就看应用里“安装与证书”页面的指引。
-- **网页登录不了**：密码就是 `board.env` 里的 `SMB_PASSWORD`；改过的话两个部署步骤都要重跑。连续输错 5 次要等几秒才能再试。
+- **网页登录不了**（设了密码的情况）：密码是 `board.env` 里的 `WEB_PASSWORD`，没写这一项就是 `SMB_PASSWORD`；改过的话两个部署步骤都要重跑。连续输错 5 次要等几秒才能再试。
+- **想设回密码 / 想取消密码**：改 `board.env` 里的 `WEB_PASSWORD`（写上密码 / 留空），执行 `board/apply.sh webapp`。
+- **打开文件页、或点开硬盘上的东西，头几秒没反应**：机械硬盘在唤醒，等一下就好。一直没反应，在板子上 `sudo dmesg | tail` 看硬盘有没有掉线（`usb 1-1: USB disconnect`）；掉了多半是插在了 USB 3.0 口上，换到 USB 2.0 口再执行 `board/apply.sh disk`。
+- **硬盘没挂上**（`ssh cat@192.168.31.98 'findmnt /srv/nas/disk'` 没有 `fuseblk` 那一行）：执行 `board/apply.sh disk`，看它报什么。日志用 `journalctl -u srv-nas-disk.mount`。提示“找不到 UUID 为 … 的分区”是 `board.env` 里的 `DISK_UUID` 不对，或者盘没插好。
+- **回滚时提示卸载失败**：还有程序在用硬盘，多半是电脑或手机上还开着共享里的文件。关掉以后再执行一次。
+- **网页上传的文件时间不对**、**“最近”和搜索有“只是一部分”的提示**：NTFS 硬盘的限制，见上面“用 USB 硬盘做存储”。
 - **板子的 IP 变了**：`board.env` 的 `BOARD_HOST` 改成新地址；再执行一次 `board/apply.sh webapp` 会给新地址重新签证书。主屏幕上用旧地址安装的应用要删掉重装。
-- **nasweb 起不来**：`ssh cat@192.168.31.98 'systemctl status nasweb; journalctl -u nasweb -n 30'`。常见原因是还没部署文件共享（没有用户组 `nas`），或者 80、443 端口被别的程序占了。
+- **nasweb 起不来**：`ssh cat@192.168.31.98 'systemctl status nasweb; journalctl -u nasweb -n 30'`。常见原因是还没部署文件共享（没有用户组 `nas`）、硬盘没挂上（配置里的根目录在硬盘上），或者 80、443 端口被别的程序占了。
 - **`lubancat.local` 解析不到**：改用 IP `192.168.31.98`。想固定下来，在路由器里给板子做 DHCP 地址保留。
 - **板上服务状态不对**：`ssh cat@192.168.31.98 'systemctl status smbd'`，日志用 `journalctl -u smbd`；共享登录情况用 `sudo smbstatus`。
 - **推送被拒绝**（板上的历史和电脑对不上）：在板子上删掉 `~/lubancat-nas.git` 和 `~/lubancat-nas`，重跑 `board/apply.sh samba`。
@@ -145,8 +184,8 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 
 ### 文件共享
 
-- **共享目录**：`/srv/nas/share`，属主 `cat`，属组 `nas`，权限 `2775`。目录里新建的文件自动归属 `nas` 组、同组可写。网页应用的服务账号就在 `nas` 组里，所以读写的是同一个目录。
-- **共享定义**：`files/nas-share.conf` 是模板，部署时把 `@@SMB_USER@@` 换成共享账号，写到板上的 `/etc/samba/smb.conf.d/nas-share.conf`。要改共享设置就改模板，再部署一次。
+- **共享目录**：接了硬盘是 `/srv/nas/disk`，也就是硬盘的根目录（NTFS 盘上没有属主和权限位，挂载时统一成 `cat`:`nas`、同组可写，见下面“硬盘”）；没接硬盘是板载存储上的 `/srv/nas/share`，属主 `cat`，属组 `nas`，权限 `2775`，里面新建的文件自动归属 `nas` 组、同组可写。网页应用的服务账号就在 `nas` 组里，所以读写的是同一个目录。
+- **共享定义**：`files/nas-share.conf` 是模板，部署时把 `@@SMB_USER@@` 换成共享账号、`@@SHARE_DIR@@` 换成共享目录，写到板上的 `/etc/samba/smb.conf.d/nas-share.conf`。要改共享设置就改模板，再部署一次。模板里的 `veto files` 挡住了回收站（`.trash`）和 NTFS 盘上的系统文件夹（`$RECYCLE.BIN`、`System Volume Information`）：共享里既看不到，按名字也进不去。
 - **主配置**：`/etc/samba/smb.conf` 只在文件末尾加两行（一行标记、一行 `include`），其余保持系统默认。必须放在末尾：被包含的文件里有 `[share]` 段，插在 `[global]` 开头会把原来的全局设置划进这个段，使它们失效。
 - **密码怎么送到板子**：`apply.sh` 把账号和密码经 SSH 的标准输入交给板端脚本，板上不存文件，命令行和进程列表里也看不到。`10-samba.sh` 先试着用这个密码登录共享，能登录就不动，不能登录才设置。
 - **在板子上手工运行**：`sudo -n bash ~/lubancat-nas/board/10-samba.sh`，按提示输入账号密码。
@@ -154,13 +193,25 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 
 ### 网页应用
 
-- **板上有哪些东西**：程序 `/usr/local/bin/nasweb`；配置 `/etc/nasweb/config.json`（`root:nas`，`0640`，只存密码的哈希）；证书 `/etc/nasweb/certs/`（`ca.crt`、`ca.key`、`server.crt`、`server.key`）；数据目录 `/var/lib/nasweb`（缩略图缓存、会话记录）；回收站 `/srv/nas/.trash`；系统账号 `nasweb`（属组 `nas`，不能用来登录）；服务 `nasweb.service`，监听 80 和 443。
-- **和 Samba 保持一致**：服务用 `nasweb` 账号、`nas` 组运行，`UMask=0002`，所以经网页新建的文件是 `0664`、属组 `nas`，和 Samba 建的一样。回收站放在共享目录外面，Samba 那边看不到；删除就是改名，不搬数据。
-- **服务收紧了权限**：除了共享目录、回收站和数据目录，文件系统对它只读；只给了绑定 80、443 端口所需的那一个能力。
+- **板上有哪些东西**：程序 `/usr/local/bin/nasweb`；配置 `/etc/nasweb/config.json`（`root:nas`，`0640`，只存密码的哈希，不设密码时这一项是空的）；证书 `/etc/nasweb/certs/`（`ca.crt`、`ca.key`、`server.crt`、`server.key`）；数据目录 `/var/lib/nasweb`（缩略图缓存、会话记录）；系统账号 `nasweb`（属组 `nas`，不能用来登录）；服务 `nasweb.service`，监听 80 和 443。回收站在配置里：接了硬盘是 `/srv/nas/disk/.trash`，没接是 `/srv/nas/.trash`。
+- **和 Samba 保持一致**：服务用 `nasweb` 账号、`nas` 组运行，`UMask=0002`，所以经网页新建的文件是 `0664`、属组 `nas`，和 Samba 建的一样；硬盘上的文件权限由挂载参数统一决定，两边一样。回收站 Samba 那边看不到（在共享目录外面，或者被 `veto files` 挡住）；删除就是改名，不搬数据。
+- **服务收紧了权限**：除了 `/srv/nas`（共享目录和回收站都在它下面）和数据目录，文件系统对它只读；只给了绑定 80、443 端口所需的那一个能力。
 - **证书**：第一次部署时生成一个 CA（10 年）和一张服务器证书。服务器证书有效期 825 天（苹果的规定），名字含主机名、`lubancat.local`、`localhost`，地址含板子当前的 IP。板子的名字或 IP 变了、或者证书剩不到 30 天，再部署一次会重新签；手机上装的 CA 不用重装。CA 只在第一次生成，不要删 `ca.key`。
+- **不设密码是怎么回事**：配置里 `password_hash` 留空就是不设密码。这时所有接口都不要求登录，登录接口谁来都成功；`/api/me` 多一项 `password: false`，前端据此不显示“退出登录”。只在家庭局域网里这样用。
 - **重复部署不重启服务**：密码没变就沿用配置里原来的哈希，配置文件不重写，服务不重启。部署脚本用 `nasweb verify` 判断密码有没有变。
 - **可安装与缓存**：前端是手写的清单和 Service Worker，没有用 workbox。Service Worker 的缓存名带构建版本，更新前端后旧缓存会被清掉。
 - **在板子上手工运行**：`sudo -n bash ~/lubancat-nas/board/30-webapp.sh ~/nasweb-upload/nasweb.new`，按提示输入。
+
+### 硬盘
+
+- **挂载**：`25-disk.sh` 按 UUID 找到分区，在 `/etc/fstab` 末尾加两行（一行标记、一行挂载项），开机时由 systemd 挂载。选项是 `nofail`（盘不在时照常启动）、`x-systemd.device-timeout=15`（盘不在时最多等 15 秒，不拖慢开机）、`uid=<共享账号>,gid=nas,umask=0002`（NTFS 没有属主和权限位，统一指定成共享账号所有、`nas` 组、同组可写）。用的驱动是 ntfs-3g，可以读写 Windows 格式的硬盘。
+- **没用按需挂载**：计划里本来要用 `x-systemd.automount`，部署时才发现这块板子的内核（4.19.232）没编译 autofs，用不了。改成开机直接挂载。硬盘是常插着的，使用上没有差别。
+- **挂载超时放宽到 120 秒**：这块板子的系统在 `/etc/systemd/system.conf` 里把服务的默认超时设成了 10 秒。机械硬盘从待机唤醒、或者盘上次在 Windows 里没有“安全弹出”需要 ntfs-3g 先修复时，挂载要十几秒，10 秒不够用（部署时遇到过一次，挂到一半被终止）。所以给这个挂载单元单独加了一个 drop-in（`files/nas-disk-mount-timeout.conf`）。
+- **挂载点设成不可改动**：`/srv/nas/disk` 加了 `chattr +i`。盘没挂上时谁也往这个空目录里写不了，不会把只有 7GB 的板载存储写满。
+- **只能插 USB 2.0 口**：硬盘接在这块板子的 USB 3.0 口上会反复掉线。脚本发现硬盘在 USB 3.0 总线上会直接报错，提示换口。
+- **回收站跟着数据走**：接了硬盘以后回收站是硬盘上的 `.trash`，和文件在同一个分区。网页应用的文件接口不认这个目录：列目录、搜索、最近、打包都跳过它，按路径读写、改名、往里上传一律拒绝，用符号链接绕进去也一样。回收站自己的接口（列表、恢复、彻底删除、清空）照常。
+- **NTFS 上有两件事做不到**：网页应用改不了文件的权限，也指定不了文件的修改时间（只有文件的主人，也就是共享账号，可以）。所以上传完设权限这一步在硬盘上会被拒绝，程序当成没事；代价是网页上传的文件不保留原来的时间。
+- **开机顺序**：`nasweb.service` 里有 `After=srv-nas-disk.mount`，开机时等硬盘挂好再启动；没配硬盘时没有这个单元，这一项不起作用。
 
 ### 网口限速
 

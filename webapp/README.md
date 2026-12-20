@@ -1,8 +1,8 @@
 # 家庭网盘 Web 应用（nasweb）
 
-鲁班猫 1N 上家庭网盘的网页应用：手机优先的界面，功能对标主流网盘（浏览、搜索、上传、下载打包、图片视频文本预览、回收站），可以添加到手机主屏幕当独立应用用。它和 Samba 文件共享读写同一个目录 `/srv/nas/share`。
+鲁班猫 1N 上家庭网盘的网页应用：手机优先的界面，功能对标主流网盘（浏览、搜索、上传、下载打包、图片视频文本预览、回收站），可以添加到手机主屏幕当独立应用用。它和 Samba 文件共享读写同一个目录：板子上是 `/srv/nas/disk`（USB 硬盘的根目录），没接硬盘时是 `/srv/nas/share`。
 
-为什么做、方案怎么定的见[计划](../doc/plans/records/20261220_lubancat1n_webapp.md)；实现过程和测试结果见[实现报告](../doc/plans/records/20261220_lubancat1n_webapp_plan/implementation.md)。怎么部署到板子、怎么在手机上安装见 [board/README.md](../board/README.md)。
+为什么做、方案怎么定的见[计划](../doc/plans/records/20261220_lubancat1n_webapp.md)和[硬盘与不设密码的计划](../doc/plans/records/20261220_lubancat1n_disk_passwordless.md)；实现过程和测试结果见[实现报告](../doc/plans/records/20261220_lubancat1n_webapp_plan/implementation.md)。怎么部署到板子、怎么在手机上安装见 [board/README.md](../board/README.md)。不熟悉 Go、想知道这套程序是怎么做出来的，看仓库根目录的 [README](../README.md)。
 
 ## 组成
 
@@ -59,19 +59,19 @@ EOF
 webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 ```
 
-然后打开 <http://127.0.0.1:18080>。不配证书就只开 HTTP；配了 `https_addr`、`cert_file`、`key_file` 才开 HTTPS。
+然后打开 <http://127.0.0.1:18080>。不配证书就只开 HTTP；配了 `https_addr`、`cert_file`、`key_file` 才开 HTTPS。不设密码就把 `password_hash` 写成空串。
 
 配置文件的字段（相对路径按配置文件所在的目录补全）：
 
 | 字段 | 说明 |
 |---|---|
 | `root` | 共享目录（必填） |
-| `trash` | 回收站目录，和 `root` 在同一个分区，删除就是改名（必填） |
+| `trash` | 回收站目录，和 `root` 在同一个分区，删除就是改名（必填）。可以放在共享目录外面，也可以直接放在共享目录下面一层（比如 `root/.trash`）：放在里面时界面上不显示它，文件的接口也不认它 |
 | `data_dir` | 缩略图缓存和会话记录（必填） |
 | `http_addr` / `https_addr` | 监听地址，如 `:80`、`:443`；为空就不开，两个至少配一个 |
 | `cert_file` / `key_file` / `ca_file` | 服务器证书、私钥、CA 证书；开 HTTPS 时前两个必填 |
 | `username` | 账号名，只用于显示（必填） |
-| `password_hash` | 密码的哈希，由 `nasweb hash` 生成；板上不存明文密码（必填） |
+| `password_hash` | 密码的哈希，由 `nasweb hash` 生成；板上不存明文密码。留空就是不设密码：接口不要求登录，打开就能用（只适合家庭局域网） |
 
 子命令：`nasweb hash` 从标准输入读密码、输出哈希；`nasweb verify <哈希>` 从标准输入读密码、核对哈希（退出码 0 一致、1 不一致），部署脚本用它判断密码有没有变。
 
@@ -81,27 +81,30 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 
 | 层 | 命令 | 覆盖 |
 |---|---|---|
-| Go | `cd webapp && go vet ./... && go test ./...` | 路径安全、每个文件操作、回收站、断点上传、密码和会话、限速、缩略图和 EXIF 方向、接口整流程、HTTP/HTTPS 监听 |
+| Go | `cd webapp && go vet ./... && go test ./...` | 路径安全、每个文件操作、回收站（含放在共享目录里面）、断点上传、密码和会话（含不设密码）、限速、缩略图和 EXIF 方向、接口整流程、HTTP/HTTPS 监听 |
 | 前端 | `cd webapp/frontend && npm run test && npm run typecheck` | 路由、路径编码、上传计划、文件类型判断、格式化、组件和几个页面 |
-| 端到端（本机） | 先 `webapp/build.sh`，再 `cd webapp/frontend && npm run test:e2e` | 用系统里的 Edge 在手机和桌面两种视口下走一遍登录、浏览、新建、改名、移动、上传（含分片）、多选、预览、下载、回收站、各页面和 PWA 资源 |
-| 端到端（板子） | `cd webapp/e2e && E2E_BASE_URL=https://192.168.31.98 E2E_PASSWORD=<密码> npm test` | 同上，打的是板子上的真实部署 |
+| 端到端（本机，设了密码） | 先 `webapp/build.sh`，再 `cd webapp/e2e && npm test` | 用系统里的 Edge 在手机和桌面两种视口下走一遍登录、浏览、新建、改名、移动、上传（含分片）、多选、预览、下载、回收站、各页面和 PWA 资源 |
+| 端到端（本机，不设密码） | `cd webapp/e2e && E2E_NO_PASSWORD=1 npm test` | 同上，另加“打开就是文件页、设置页没有退出登录”；只有设了密码才有意义的几个用例跳过 |
+| 端到端（板子） | `cd webapp/e2e && E2E_BASE_URL=https://192.168.31.98 E2E_PASSWORD=<密码> npm test`（板子上不设密码时写 `E2E_PASSWORD=`） | 同上，打的是板子上的真实部署 |
 
-端到端测试在本机启动的是编译好的 `nasweb-local.exe`（临时目录、独立端口），测的和板子上跑的是同一个程序，所以前端改了要先重新构建。测试只在根目录下自己建的 `e2e-<戳>` 文件夹里写东西，结束时删掉并清掉它在回收站里的条目。需要电脑上有 Edge；没有的话把 `e2e/playwright.config.ts` 里的 `channel` 去掉，并执行 `npx playwright install chromium`。
+端到端测试在本机启动的是编译好的 `nasweb-local.exe`（临时目录、独立端口，回收站放在共享目录里面，和板子上一样），测的和板子上跑的是同一个程序，所以前端改了要先重新构建。测试只在根目录下自己建的 `e2e-<戳>` 文件夹里写东西，结束时删掉并清掉它在回收站里的条目，所以打到真实硬盘上也安全。需要电脑上有 Edge；没有的话把 `e2e/playwright.config.ts` 里的 `channel` 去掉，并执行 `npx playwright install chromium`。
+
+在 Windows 的 Git Bash 里写验收脚本要注意：把带中文的参数交给 `curl.exe`、`powershell.exe` 这类原生程序时，中文会变成 GBK，发出去的就是乱码。要么先把中文做百分号编码，要么改用 Node 这类按 UTF-8 处理参数的程序发请求。
 
 ## 接口
 
-都在 `/api/` 下，除注明外都要登录（会话 Cookie `nasweb_session`）。路径参数是相对共享目录的斜杠分隔路径，每一段单独做 URL 编码；空串是根目录。错误统一是 `{"error","message"}`：400 参数或路径不合法、401 没登录或密码错、404 不存在、409 冲突、500。
+都在 `/api/` 下，除注明外都要登录（会话 Cookie `nasweb_session`）；不设密码时全部不用登录。路径参数是相对共享目录的斜杠分隔路径，每一段单独做 URL 编码；空串是根目录。错误统一是 `{"error","message"}`：400 参数或路径不合法、401 没登录或密码错、404 不存在、409 冲突、500。
 
 | 方法与路径 | 入参 | 出参 | 说明 |
 |---|---|---|---|
 | `GET /api/health` | — | `{"ok":true}` | 不用登录 |
 | `GET /ca.crt` | — | CA 证书 | 不用登录；手机装证书用 |
-| `POST /api/login` | JSON `{"password"}` | `204` + 会话 Cookie | 同一地址连续失败 5 次后，每次要等 1–5 秒（`429`，带 `Retry-After`） |
+| `POST /api/login` | JSON `{"password"}` | `204` + 会话 Cookie | 同一地址连续失败 5 次后，每次要等 1–5 秒（`429`，带 `Retry-After`）。不设密码时谁来都成功 |
 | `POST /api/logout` | — | `204` | — |
-| `GET /api/me` | — | `{"user","https","version"}` | 当前登录状态 |
+| `GET /api/me` | — | `{"user","https","version","password"}` | 当前登录状态；`password` 表示有没有设密码 |
 | `GET /api/fs/list` | `path`、`sort=name\|mtime\|size`、`order=asc\|desc` | `{path, entries[]}` | 列目录，文件夹在前 |
-| `GET /api/fs/search` | `q`、`path`（可选）、`limit` | `{entries[]}`（带 `path`） | 按文件名递归搜索，不分大小写；最多 5 秒、500 条（上限 1000） |
-| `GET /api/fs/recent` | `limit` | `{entries[]}` | 最近修改的文件，从新到旧；默认 100 条 |
+| `GET /api/fs/search` | `q`、`path`（可选）、`limit` | `{entries[], complete}`（条目带 `path`） | 按文件名递归搜索，不分大小写；最多 5 秒、500 条（上限 1000）。到时间或到条数就停，`complete` 是 `false`，表示结果可能不全 |
+| `GET /api/fs/recent` | `limit` | `{entries[], complete}` | 最近修改的文件，从新到旧；默认 100 条。不是全盘都看：按文件夹的修改时间从新到旧看 3 秒；没看完时 `complete` 是 `false` |
 | `GET /api/fs/usage` | — | `{total, used, free}` | 共享目录所在分区的空间 |
 | `GET /api/fs/meta` | `path` | 条目 | 单个条目 |
 | `POST /api/fs/mkdir` | `{path, name}` | 条目 | 新建文件夹，`name` 可以含子路径 |
@@ -125,12 +128,16 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 
 **上传**：每个文件带一个自己生成的 `uid`，内容先写进 `.名字.uid.part` 临时文件。`offset` 是这一片在文件里的起始位置，和服务端已有的长度不一致返回 `409`（说明中间漏了一片），要先用 `/api/upload/status` 查一下。`done=1` 表示传完了，服务端把临时文件改名成正式文件。重名时默认自动改名，`overwrite=1` 才覆盖。请求头 `X-Mtime` 可以带上文件的修改时间（毫秒时间戳），用来保留手机拍的照片原来的时间。
 
-**路径安全**：拒绝空段、`.`、`..`、含斜杠或空字节的段，解析后必须落在共享目录（或回收站）之内，符号链接指向外面也不行。越界一律 `400`。
+**路径安全**：拒绝空段、`.`、`..`、含斜杠或空字节的段，解析后必须落在共享目录之内，符号链接指向外面也不行。越界一律 `400`。回收站放在共享目录里面时，它和它里面的东西不算共享目录里的文件：按路径读写、改名、移动、往里上传一律 `400`，只能走回收站的接口。
+
+**藏起来的条目**：各系统的杂项文件（`.DS_Store`、`Thumbs.db`、`._*`）、上传中的 `.part`、回收站文件夹，以及 NTFS 盘上的 `$RECYCLE.BIN`、`System Volume Information`，列目录、搜索、最近、打包都跳过它们。只藏界面：在 Windows 那边的共享里看不到是靠 Samba 的 `veto files`。
 
 ## 设计要点
 
-- **密码和会话**：密码用 PBKDF2-HMAC-SHA256（21 万次）存哈希。会话是随机 32 字节，哈希后存在 `data_dir/sessions.json`，30 天过期，重启服务也还在。Cookie 是 HttpOnly，HTTPS 下加 Secure。
-- **和 Samba 的互通**：新建的文件权限 `0664`、属组 `nas`（由 systemd 的 `UMask=0002` 和服务账号的属组保证），Samba 那边同组可写。回收站在共享目录外面，Samba 看不到。
+- **密码和会话**：密码用 PBKDF2-HMAC-SHA256（21 万次）存哈希。会话是随机 32 字节，哈希后存在 `data_dir/sessions.json`，30 天过期，重启服务也还在。Cookie 是 HttpOnly，HTTPS 下加 Secure。`password_hash` 留空就是不设密码：这时接口不要求登录，登录接口谁来都成功（前端在设了密码和没设密码两种情况下走的代码是一样的）。
+- **和 Samba 的互通**：新建的文件权限 `0664`、属组 `nas`（由 systemd 的 `UMask=0002` 和服务账号的属组保证），Samba 那边同组可写。回收站 Samba 那边看不到：在共享目录外面时本来就看不到；放在共享目录里面（硬盘上的 `.trash`）时由 `veto files` 挡住。
+- **在 NTFS 硬盘上（ntfs-3g）**：文件没有各自的权限位，权限由挂载参数统一决定，`chmod` 会被拒绝；只有文件的主人（共享账号）能指定修改时间，这个服务的账号不是主人。所以设权限、设修改时间这两步在“被文件系统拒绝”时不报错（`fsRefuses`），别的错误照常报。代价：网页上传到 NTFS 盘的文件不保留原来的修改时间。另外，一个文件要等最后一个打开它的程序关掉，名字才真正从文件夹里消失：Windows 那边通过共享刚读过某个文件时，马上在网页里彻底删除它，文件夹会暂时报“不是空的”，这时不算失败，剩下的空壳下次启动或清空回收站时清掉。
+- **大盘上的搜索和最近**：这两个接口都要遍历目录。盘上文件很多时（实测 4TB 的盘有十万个以上的文件，整棵树走一遍热的时候也要一分钟），遍历不能没有上限：搜索最多 5 秒，“最近”按文件夹的修改时间从新到旧看 3 秒。没走完就如实告诉前端（`complete: false`），页面上提示只是一部分。
 - **缩略图**：按“路径、修改时间、尺寸”算缓存键存成 JPEG，源文件变了自动失效；读 EXIF 方向把照片转正；同时最多生成 2 张，不拖慢浏览。
 - **前端路由**：hash 路由（`#/files/<路径>`、`#/recent`、`#/trash`、`#/settings`、`#/install`、`#/login`），路径逐段编码。实现是 `src/router/index.ts` 里不到一百行的代码，没有引入 Vue Router——只需要六个固定页面加一个路径参数。
 - **Service Worker**：手写的，约一百行。打开页面先走网络、断了用缓存的外壳；带哈希文件名的脚本和样式直接用缓存；接口永远走网络。缓存名带构建版本（`scripts/version-sw.mjs` 在构建最后写入），前端更新后新版本激活时清掉旧缓存。
