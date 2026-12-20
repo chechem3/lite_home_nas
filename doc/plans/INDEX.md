@@ -7,3 +7,4 @@
 | [lubancat1n_lan_fileshare](records/20261220_lubancat1n_lan_fileshare.md) | 野火鲁班猫 1N：局域网文件共享（eMMC 起步） | Done | 无 |
 | [lubancat1n_webapp](records/20261220_lubancat1n_webapp.md) | 鲁班猫家庭网盘 Web 应用：对标主流网盘、可添加到手机主屏幕 | Done | 手机上真机试“安装应用” |
 | [lubancat1n_disk_passwordless](records/20261220_lubancat1n_disk_passwordless.md) | 鲁班猫家庭网盘第二步：USB 硬盘作为存储、网页应用免密码 | Locked | 实现和验收都已完成，已合并；重启板子后复查（R1，需本人同意）再置 Done |
+| [lubancat1n_webapp_nav_ux](records/20261221_lubancat1n_webapp_nav_ux.md) | 鲁班猫家庭网盘 Web 应用：系统返回键、滚动位置、图片查看手势 | Draft | gsw-approve |
