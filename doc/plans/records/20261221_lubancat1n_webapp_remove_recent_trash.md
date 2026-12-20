@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站”
 summary: 出于隐私，去掉网页应用的“最近”和“回收站”两个功能：页面、导航项、后端接口全部移除，底部只留“文件”和“设置”；回收站去掉以后删除就是直接删除、无法恢复，删除前确认一次，对话框里写明
-status: Draft          # Idea / Draft / Locked / Done
+status: Locked         # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
