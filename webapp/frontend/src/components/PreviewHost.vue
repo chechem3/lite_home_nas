@@ -5,6 +5,8 @@ import { fsMeta, fsSaveText, fsText } from '../api/fs'
 import { rawUrl } from '../api/urls'
 import { closePreview, confirmDialog, markListDirty, preview } from '../stores/ui'
 import { KEEP_OPEN, useOverlay } from '../utils/overlayHistory'
+import { detectEol, fromLf, toLf } from '../utils/text'
+import type { Eol } from '../utils/text'
 import { classify, kindLabel } from '../utils/filetype'
 import { formatDate, formatSize } from '../utils/format'
 import { triggerDownload } from '../utils/download'
@@ -36,6 +38,8 @@ const draft = ref('')
 const saving = ref(false)
 /** 保存时发现文件在别处被改过了：编辑框上方给出“重新加载”“仍然保存”两个选择 */
 const conflict = ref(false)
+/** 这个文件用的换行符。文本框里一律是 \n，保存时换回文件原来的 */
+const eol = ref<Eol>('\n')
 /** 网页里能编辑的文本上限，和后端一致（字节） */
 const TEXT_LIMIT = 256 * 1024
 
@@ -60,7 +64,7 @@ useOverlay(
 )
 
 const canEdit = computed(() => kind.value === 'text' && textData.value !== null && !textData.value.truncated)
-const dirty = computed(() => draft.value !== (textData.value?.text ?? ''))
+const dirty = computed(() => draft.value !== toLf(textData.value?.text ?? ''))
 
 watch(preview, async (p) => {
   textData.value = null
@@ -74,6 +78,7 @@ watch(preview, async (p) => {
     const data = await fsText(path)
     if (preview.value?.entry.path !== path) return // 等待期间换成了别的文件
     textData.value = data
+    eol.value = detectEol(data.text)
     // 新建出来的文件：直接开始写
     if (p.edit && !data.truncated) startEdit()
   } catch (e) {
@@ -83,7 +88,7 @@ watch(preview, async (p) => {
 
 function startEdit(): void {
   if (!textData.value) return
-  draft.value = textData.value.text
+  draft.value = toLf(textData.value.text)
   conflict.value = false
   editing.value = true
 }
@@ -112,14 +117,16 @@ async function cancelEdit(): Promise<void> {
 async function save(force: boolean): Promise<void> {
   const e = entry.value
   if (!e || saving.value) return
-  if (new Blob([draft.value]).size > TEXT_LIMIT) {
+  // 换回文件原来的换行符：在网页里改一个字，不会让整个文件的换行符都变掉
+  const text = fromLf(draft.value, eol.value)
+  if (new Blob([text]).size > TEXT_LIMIT) {
     toast('内容太长了，网页里最多保存 256KB', 'error')
     return
   }
   saving.value = true
   try {
-    const saved = await fsSaveText(e.path, draft.value, force ? undefined : e.mtime)
-    textData.value = { text: draft.value, truncated: false }
+    const saved = await fsSaveText(e.path, text, force ? undefined : e.mtime)
+    textData.value = { text, truncated: false }
     editing.value = false
     conflict.value = false
     // 预览里的条目换成保存后的（修改时间变了）；文件列表那边也刷新一下。原地改，不触发上面重新加载
@@ -149,6 +156,7 @@ async function reloadAfterConflict(): Promise<void> {
     const meta = await fsMeta(p.path)
     if (preview.value?.entry.path !== p.path) return
     textData.value = data
+    eol.value = detectEol(data.text)
     preview.value.entry = meta
     editing.value = false
     conflict.value = false

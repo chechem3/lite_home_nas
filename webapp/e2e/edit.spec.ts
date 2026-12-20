@@ -215,6 +215,21 @@ test.describe('新建文件与在线编辑', () => {
     expect((await api.meta(`${workFolder}/${newName}.jpg`)).status).toBe(200)
   })
 
+  test('F9 Windows 换行符（CRLF）的文件：改完保存，换行符和原来一样；没改过时不显示“已修改”', async ({ page, api, workFolder }) => {
+    await api.upload(workFolder, 'win.txt', Buffer.from('第一行\r\n第二行\r\n'))
+    await loginViaUi(page)
+
+    const editor = await openEditor(page, 'win.txt', workFolder)
+    await expect(editor).toHaveValue('第一行\n第二行\n')
+    await expect(page.getByTestId('edit-state')).toHaveText('')
+
+    await editor.fill('第一行\n第二行：改了\n第三行\n')
+    await page.getByTestId('edit-save').click()
+    await expect(page.getByTestId('preview-text')).toHaveText('第一行\n第二行：改了\n第三行\n')
+    // 硬盘上还是 Windows 的换行符，新加的行也一样
+    expect(await api.text(`${workFolder}/win.txt`)).toBe('第一行\r\n第二行：改了\r\n第三行\r\n')
+  })
+
   test('F8（预期 FAIL）越界的、不该改的都被拒绝，文件没被改动', async ({ api, workFolder }) => {
     test.skip(test.info().project.name !== 'mobile', '只走接口，一种视口就够')
 
