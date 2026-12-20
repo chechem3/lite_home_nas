@@ -59,6 +59,7 @@ elif [ -f "$hook" ]; then
 fi
 
 # ---- 2. 正连着的这一次马上生效 ----
+before=$(speed)
 if [ "$(advertised)" != "$want" ]; then
   if [ "$action" = limit ]; then
     note "把 $iface 宣告的速率收窄到 10/100"
@@ -66,10 +67,15 @@ if [ "$(advertised)" != "$want" ]; then
     note "让 $iface 重新宣告 10/100/1000"
   fi
   ethtool -s "$iface" autoneg on advertise "$want"
-  # 改了宣告的速率，网口会重新协商一次，等它连上
+  # 改了宣告的速率，网口会重新协商一次（一两秒），协商完之前读到的还是原来的速度：
+  # 限速时等它协商到 100，恢复时等速度变了
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     s=$(speed)
-    if [ "$s" != '?' ] && [ "$s" != 0 ]; then break; fi
+    if [ "$action" = limit ]; then
+      [ "$s" = 100 ] && break
+    elif [ "$s" != '?' ] && [ "$s" != 0 ] && [ "$s" != "$before" ]; then
+      break
+    fi
     sleep 0.5
   done
 fi
