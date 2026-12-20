@@ -147,7 +147,16 @@ fi
 # 板上只存密码的哈希，由程序自己算
 want_conf=$(mktemp)
 trap 'rm -f "$want_conf"' EXIT
-password_hash=$(printf '%s\n' "$WEB_PASSWORD" | "$bin" hash)
+# 密码没变就沿用配置里原来的哈希：哈希带随机盐，每次重算都不一样，
+# 沿用旧的，配置文件就不用重写，服务也不用重启
+password_hash=
+if [ -r "$conf_dir/config.json" ]; then
+  old_hash=$(sed -n 's/.*"password_hash": *"\([^"]*\)".*/\1/p' "$conf_dir/config.json")
+  if [ -n "$old_hash" ] && printf '%s\n' "$WEB_PASSWORD" | "$bin" verify "$old_hash"; then
+    password_hash=$old_hash
+  fi
+fi
+[ -n "$password_hash" ] || password_hash=$(printf '%s\n' "$WEB_PASSWORD" | "$bin" hash)
 sed -e "s|@@ROOT@@|$share_dir|" -e "s|@@TRASH@@|$trash_dir|" -e "s|@@DATA_DIR@@|$data_dir|" \
     -e "s|@@HTTP_ADDR@@|$http_addr|" -e "s|@@HTTPS_ADDR@@|$https_addr|" \
     -e "s|@@CERT_FILE@@|$cert_dir/server.crt|" -e "s|@@KEY_FILE@@|$cert_dir/server.key|" \
