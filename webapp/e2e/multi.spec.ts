@@ -70,7 +70,7 @@ test.describe('多选与删除', () => {
     await loginViaUi(page)
     await openFolder(page, workFolder)
     const item = entryByName(page, name)
-    await item.click({ button: 'right' })
+    await item.getByTestId('entry-more').click()
     await page.getByTestId('menu-delete').click()
     await expect(page.getByTestId('dlg-msg')).toContainText('删除后无法恢复')
     await page.getByTestId('dlg-confirm').click()

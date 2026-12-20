@@ -3,13 +3,13 @@
 鲁班猫 1N 接一块 USB 硬盘，硬盘的根目录 `/srv/nas/disk` 是家里共用的存储，有两种用法，读写的是同一批文件：
 
 - **文件共享**：用 Samba 以共享名 `share` 共享给 Windows、macOS、手机、电视盒子，设备可以用 `lubancat.local` 这个名字找到板子。
-- **网页应用**：浏览器打开 `https://192.168.31.98`（或 `http://192.168.31.98`），手机优先的界面，能浏览、搜索、上传、下载、预览、整理文件，有回收站，还能添加到手机主屏幕当独立应用用。
+- **网页应用**：浏览器打开 `https://192.168.31.98`（或 `http://192.168.31.98`），手机优先的界面，能浏览、搜索、上传、下载、预览、整理文件，还能添加到手机主屏幕当独立应用用。家里用、网页不设密码，所以应用里没有“最近”和“回收站”这两个会把各文件夹里的文件名列在一起的页面；删除就是直接删除（删之前确认一次，删掉找不回来）。
 
 家里用，所以网页应用**不设密码**，打开就能用（只在局域网里，路由器不要把它暴露到外网）。想设密码的话见下面“密码”。文件共享一直要密码：账号是板子上的系统用户 `cat`，密码是一个单独的密码（和系统登录密码无关，下文叫“共享密码”）。
 
 没接硬盘时，存储是板载存储上的 `/srv/nas/share`（只有 7GB，放不了多少东西），其余用法一样。
 
-为什么做、方案怎么定的见三份计划：[文件共享](../doc/plans/records/20261220_lubancat1n_lan_fileshare.md)、[Web 应用](../doc/plans/records/20261220_lubancat1n_webapp.md)、[硬盘与不设密码](../doc/plans/records/20261220_lubancat1n_disk_passwordless.md)。实现过程和测试结果见对应的实现报告（在各自计划同名的 `_plan` 目录下）。网页应用本身的开发说明在 [webapp/README.md](../webapp/README.md)。
+为什么做、方案怎么定的见这几份计划：[文件共享](../doc/plans/records/20261220_lubancat1n_lan_fileshare.md)、[Web 应用](../doc/plans/records/20261220_lubancat1n_webapp.md)、[硬盘与不设密码](../doc/plans/records/20261220_lubancat1n_disk_passwordless.md)、[去掉最近和回收站](../doc/plans/records/20261221_lubancat1n_webapp_remove_recent_trash.md)。实现过程和测试结果见对应的实现报告（在各自计划同名的 `_plan` 目录下）。网页应用本身的开发说明在 [webapp/README.md](../webapp/README.md)。
 
 ## 文件
 
@@ -67,7 +67,7 @@
 - **换了一块盘**：改 `board.env` 里的 `DISK_UUID`，再执行 `board/apply.sh disk`（以及 `samba`、`webapp`）。
 - **这块盘上网页应用有两处做不到**（NTFS 的限制，格成 ext4 就没有）：
   - 网页上传的文件不保留原来的修改时间（是上传时的时间）。通过文件共享从 Windows 拷进去的不受影响。
-  - 网页里的“最近”不是全盘的：盘上文件很多，全走一遍要一分钟以上，所以只看最近改动过的那部分文件夹，页面下面会提示。搜索也一样，只搜了几秒钟能搜到的那一部分，想搜全就进到具体的文件夹里再搜。
+  - 网页里的搜索不是全盘的：盘上文件很多，全走一遍要一分钟以上，所以只搜了几秒钟能搜到的那一部分，页面下面会提示，想搜全就进到具体的文件夹里再搜。
 
 ## 在手机上用网页应用
 
@@ -118,13 +118,13 @@ board/apply.sh uninstall
 | W3 | 未登录直接请求接口：`curl -sk -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="` | `401` |
 | W4（预期 FAIL） | 错误密码：`curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"password":"wrong-password"}' $base/api/login` | `401` |
 | W5 | 正确密码：`curl -sk -c /tmp/jar -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"password":"<密码>"}' $base/api/login`；再 `curl -sk -b /tmp/jar -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="` | `204`；`200`，正文是含 `entries` 的 JSON |
-| W6 | 网页里新建文件夹、上传一个文件、改名；板上 `stat -c %U:%G:%a <共享目录>/<文件名>`；删除后到回收站里恢复 | 每一步成功；板载存储上是 `nasweb:nas:664`，硬盘上是 `cat:nas:775`；恢复后回到原处 |
+| W6 | 网页里新建文件夹、上传一个文件、改名；板上 `stat -c %U:%G:%a <共享目录>/<文件名>`；再删除它 | 每一步成功；板载存储上是 `nasweb:nas:664`，硬盘上是 `cat:nas:775`；删除只确认一次（确认框里写明无法恢复），删后两边都没有了 |
 | W7 | 两边互通：资源管理器往 `\\192.168.31.98\share` 里放一张图片，网页里能看到并有缩略图；网页上传的文件，资源管理器里能打开 | 两边都能看到并读到对方的文件 |
 | W8 | 网页里上传一个较大的文件，中途让它出错（比如暂时断开电脑或手机的网络再连上），等它自动重试或点重试；传完后打开文件 | 接着已经传的部分继续，传完后文件完好 |
 | W9 | 网页里点开一个视频拖动进度条 | 能跳到中间播放 |
 | W10（预期 FAIL） | 越界：`curl -sk -b /tmp/jar -o /dev/null -w '%{http_code}' "$base/api/raw?path=../../etc/passwd"` | `400`，不返回文件内容 |
 | W11 | 多选几个文件（或一个文件夹）点“下载” | 得到一个 zip，解压出来就是选中的文件 |
-| W12 | 网页里的搜索框输入文件名；“最近”页面 | 搜得到子目录里的文件；最近按修改时间从新到旧。盘上文件很多时两边都只看了一部分，页面上有提示 |
+| W12 | 网页里的搜索框输入文件名；底部导航 | 搜得到子目录里的文件。盘上文件很多时只搜了一部分，页面上有提示；底部导航只有“文件”“设置”两项，没有“最近”和“回收站” |
 | W13 | `ssh cat@192.168.31.98 "sudo openssl x509 -in /etc/nasweb/certs/server.crt -noout -dates -ext subjectAltName"`；`sudo openssl verify -CAfile /etc/nasweb/certs/ca.crt /etc/nasweb/certs/server.crt` | SAN 含 `DNS:lubancat.local` 和板子的 IP；有效期不超过 825 天；`OK` |
 | W14 | 手机 Chrome 打开 `$base`，浏览器菜单里出现“安装应用”；`curl -sk -I $base/sw.js` 里有 `Service-Worker-Allowed: /` | 能安装到主屏幕 |
 
@@ -139,15 +139,26 @@ board/apply.sh uninstall
 
 两个服务重启后仍然通过，说明开机自启正常。
 
+隐私（去掉“最近”和“回收站”以后；`$base` 同上）：
+
+| ID | 检查 | 期望 |
+|---|---|---|
+| P1 | 手机或电脑打开 `$base`，看底部导航；地址栏再打开 `$base/#/recent`、`$base/#/trash` | 只有“文件”“设置”两项；两个老地址都落到文件页 |
+| P2 | `for p in /api/fs/recent /api/trash/list /api/trash/restore /api/trash/delete /api/trash/empty; do curl -sk -o /dev/null -w '%{http_code}\n' "$base$p"; done` | 五行都是 `404` |
+| P3 | 网页里删一个自己上传的文件、删一个自己建的文件夹 | 各只确认一次，确认框里写着“删除后无法恢复”；删后列表里没有了，板上 `ls` 也没有了 |
+| P4（预期 FAIL） | `curl -sk -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"paths":[""]}' $base/api/fs/delete` | `400`；硬盘上原有的文件夹都还在 |
+| P5 | `ssh cat@192.168.31.98 'for d in /srv/nas/disk/.trash /srv/nas/.trash; do [ -e "$d" ] && echo "还在 $d" || echo "没有了 $d"; done; sudo -n grep -c trash /etc/nasweb/config.json; sudo -n grep -c .trash /etc/samba/smb.conf.d/nas-share.conf'` | 两个目录都“没有了”；后两个都是 `0`（没清掉的 `.trash` 例外，见上面“旧的回收站目录怎么处理”） |
+| P6 | 电脑上通过共享打开一个测试文件夹里的文件不关，马上经网页删除这个文件夹 | 要么删掉了，要么提示“还有程序在打开里面的文件，稍后再试”；不会提示成功而文件夹还在。关掉文件再删就成功 |
+
 硬盘（在电脑上执行；`<共享目录>` 同上）：
 
 | ID | 检查 | 期望 |
 |---|---|---|
 | D1 | `ssh cat@192.168.31.98 'findmnt /srv/nas/disk; df -h /srv/nas/disk; stat -c "%U:%G %a" /srv/nas/disk'` | 文件系统是 `fuseblk`（ntfs-3g），读写；容量是硬盘的大小；根目录是 `cat:nas 775` |
-| D2 | 浏览器打开 `$base` | 不用输密码，直接进文件页，看到的是硬盘根目录下原有的文件夹，没有 `$RECYCLE.BIN`、`System Volume Information` 和 `.trash` |
+| D2 | 浏览器打开 `$base` | 不用输密码，直接进文件页，看到的是硬盘根目录下原有的文件夹，没有 `$RECYCLE.BIN`、`System Volume Information` |
 | D3 | `curl -sk -o /dev/null -w '%{http_code}' "$base/api/fs/list?path="`（不带登录信息） | `200` |
-| D4 | 经网页新建文件夹、上传文件、删除、到回收站恢复；板上 `ls /srv/nas/disk`、`ls /srv/nas/disk/.trash` | 文件在硬盘上；删除的在 `.trash` 里；恢复后回到原处 |
-| D5 | 资源管理器打开 `\\192.168.31.98\share`，放一个文件进去；网页里刷新 | 共享里是硬盘根目录的内容，看不到那三个文件夹；网页里能看到新放的文件 |
+| D4 | 经网页新建文件夹、上传文件、删除；板上 `ls /srv/nas/disk` | 文件在硬盘上；删除后硬盘上也没有了（没有回收站，删除就是直接删除） |
+| D5 | 资源管理器打开 `\\192.168.31.98\share`，放一个文件进去；网页里刷新 | 共享里是硬盘根目录的内容，看不到那两个系统文件夹；网页里能看到新放的文件 |
 | D6 | 连续两次 `board/apply.sh disk`、`samba`、`webapp` | 第二次都是“已是目标状态，无需改动。” |
 | D7 | `board/apply.sh uninstall` 后 `findmnt /srv/nas/disk` 没有输出、`grep -c lubancat-nas /etc/fstab` 为 0；再按顺序部署三个步骤 | 挂载移除、硬盘上的文件还在；重新部署后 D1–D4 通过 |
 | D8（预期 FAIL） | 把 `DISK_UUID` 改成一个不存在的值，执行 `board/apply.sh disk` | 提示找不到硬盘，退出码非零，板子没有被改动 |
@@ -172,7 +183,8 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 - **打开文件页、或点开硬盘上的东西，头几秒没反应**：机械硬盘在唤醒，等一下就好。一直没反应，在板子上 `sudo dmesg | tail` 看硬盘有没有掉线（`usb 1-1: USB disconnect`）；掉了多半是插在了 USB 3.0 口上，换到 USB 2.0 口再执行 `board/apply.sh disk`。
 - **硬盘没挂上**（`ssh cat@192.168.31.98 'findmnt /srv/nas/disk'` 没有 `fuseblk` 那一行）：执行 `board/apply.sh disk`，看它报什么。日志用 `journalctl -u srv-nas-disk.mount`。提示“找不到 UUID 为 … 的分区”是 `board.env` 里的 `DISK_UUID` 不对，或者盘没插好。
 - **回滚时提示卸载失败**：还有程序在用硬盘，多半是电脑或手机上还开着共享里的文件。关掉以后再执行一次。
-- **网页上传的文件时间不对**、**“最近”和搜索有“只是一部分”的提示**：NTFS 硬盘的限制，见上面“用 USB 硬盘做存储”。
+- **网页上传的文件时间不对**、**搜索有“只是一部分”的提示**：NTFS 硬盘的限制，见上面“用 USB 硬盘做存储”。
+- **删除文件夹时提示“还有程序在打开里面的文件，稍后再试”**：NTFS 上一个文件要等最后一个打开它的程序关掉，名字才真正消失；多半是电脑或手机上还开着这个文件夹里的文件（比如刚在资源管理器里预览过、播放器还在放）。关掉以后再删一次。
 - **板子的 IP 变了**：`board.env` 的 `BOARD_HOST` 改成新地址；再执行一次 `board/apply.sh webapp` 会给新地址重新签证书。主屏幕上用旧地址安装的应用要删掉重装。
 - **nasweb 起不来**：`ssh cat@192.168.31.98 'systemctl status nasweb; journalctl -u nasweb -n 30'`。常见原因是还没部署文件共享（没有用户组 `nas`）、硬盘没挂上（配置里的根目录在硬盘上），或者 80、443 端口被别的程序占了。
 - **`lubancat.local` 解析不到**：改用 IP `192.168.31.98`。想固定下来，在路由器里给板子做 DHCP 地址保留。
@@ -185,7 +197,7 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 ### 文件共享
 
 - **共享目录**：接了硬盘是 `/srv/nas/disk`，也就是硬盘的根目录（NTFS 盘上没有属主和权限位，挂载时统一成 `cat`:`nas`、同组可写，见下面“硬盘”）；没接硬盘是板载存储上的 `/srv/nas/share`，属主 `cat`，属组 `nas`，权限 `2775`，里面新建的文件自动归属 `nas` 组、同组可写。网页应用的服务账号就在 `nas` 组里，所以读写的是同一个目录。
-- **共享定义**：`files/nas-share.conf` 是模板，部署时把 `@@SMB_USER@@` 换成共享账号、`@@SHARE_DIR@@` 换成共享目录，写到板上的 `/etc/samba/smb.conf.d/nas-share.conf`。要改共享设置就改模板，再部署一次。模板里的 `veto files` 挡住了回收站（`.trash`）和 NTFS 盘上的系统文件夹（`$RECYCLE.BIN`、`System Volume Information`）：共享里既看不到，按名字也进不去。
+- **共享定义**：`files/nas-share.conf` 是模板，部署时把 `@@SMB_USER@@` 换成共享账号、`@@SHARE_DIR@@` 换成共享目录，写到板上的 `/etc/samba/smb.conf.d/nas-share.conf`。要改共享设置就改模板，再部署一次。模板里的 `veto files` 挡住了 NTFS 盘上的系统文件夹（`$RECYCLE.BIN`、`System Volume Information`）：共享里既看不到，按名字也进不去。
 - **主配置**：`/etc/samba/smb.conf` 只在文件末尾加两行（一行标记、一行 `include`），其余保持系统默认。必须放在末尾：被包含的文件里有 `[share]` 段，插在 `[global]` 开头会把原来的全局设置划进这个段，使它们失效。
 - **密码怎么送到板子**：`apply.sh` 把账号和密码经 SSH 的标准输入交给板端脚本，板上不存文件，命令行和进程列表里也看不到。`10-samba.sh` 先试着用这个密码登录共享，能登录就不动，不能登录才设置。
 - **在板子上手工运行**：`sudo -n bash ~/lubancat-nas/board/10-samba.sh`，按提示输入账号密码。
@@ -193,9 +205,9 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 
 ### 网页应用
 
-- **板上有哪些东西**：程序 `/usr/local/bin/nasweb`；配置 `/etc/nasweb/config.json`（`root:nas`，`0640`，只存密码的哈希，不设密码时这一项是空的）；证书 `/etc/nasweb/certs/`（`ca.crt`、`ca.key`、`server.crt`、`server.key`）；数据目录 `/var/lib/nasweb`（缩略图缓存、会话记录）；系统账号 `nasweb`（属组 `nas`，不能用来登录）；服务 `nasweb.service`，监听 80 和 443。回收站在配置里：接了硬盘是 `/srv/nas/disk/.trash`，没接是 `/srv/nas/.trash`。
-- **和 Samba 保持一致**：服务用 `nasweb` 账号、`nas` 组运行，`UMask=0002`，所以经网页新建的文件是 `0664`、属组 `nas`，和 Samba 建的一样；硬盘上的文件权限由挂载参数统一决定，两边一样。回收站 Samba 那边看不到（在共享目录外面，或者被 `veto files` 挡住）；删除就是改名，不搬数据。
-- **服务收紧了权限**：除了 `/srv/nas`（共享目录和回收站都在它下面）和数据目录，文件系统对它只读；只给了绑定 80、443 端口所需的那一个能力。
+- **板上有哪些东西**：程序 `/usr/local/bin/nasweb`；配置 `/etc/nasweb/config.json`（`root:nas`，`0640`，只存密码的哈希，不设密码时这一项是空的）；证书 `/etc/nasweb/certs/`（`ca.crt`、`ca.key`、`server.crt`、`server.key`）；数据目录 `/var/lib/nasweb`（缩略图缓存、会话记录）；系统账号 `nasweb`（属组 `nas`，不能用来登录）；服务 `nasweb.service`，监听 80 和 443。没有回收站目录（以前的版本有，在硬盘上的 `.trash` 或板载存储上的 `/srv/nas/.trash`）。
+- **和 Samba 保持一致**：服务用 `nasweb` 账号、`nas` 组运行，`UMask=0002`，所以经网页新建的文件是 `0664`、属组 `nas`，和 Samba 建的一样；硬盘上的文件权限由挂载参数统一决定，两边一样。
+- **服务收紧了权限**：除了 `/srv/nas`（共享目录在它下面）和数据目录，文件系统对它只读；只给了绑定 80、443 端口所需的那一个能力。
 - **证书**：第一次部署时生成一个 CA（10 年）和一张服务器证书。服务器证书有效期 825 天（苹果的规定），名字含主机名、`lubancat.local`、`localhost`，地址含板子当前的 IP。板子的名字或 IP 变了、或者证书剩不到 30 天，再部署一次会重新签；手机上装的 CA 不用重装。CA 只在第一次生成，不要删 `ca.key`。
 - **不设密码是怎么回事**：配置里 `password_hash` 留空就是不设密码。这时所有接口都不要求登录，登录接口谁来都成功；`/api/me` 多一项 `password: false`，前端据此不显示“退出登录”。只在家庭局域网里这样用。
 - **重复部署不重启服务**：密码没变就沿用配置里原来的哈希，配置文件不重写，服务不重启。部署脚本用 `nasweb verify` 判断密码有没有变。
@@ -209,7 +221,7 @@ Windows 已在真机上验证；其余设备的步骤是标准的 SMB 连接方�
 - **挂载超时放宽到 120 秒**：这块板子的系统在 `/etc/systemd/system.conf` 里把服务的默认超时设成了 10 秒。机械硬盘从待机唤醒、或者盘上次在 Windows 里没有“安全弹出”需要 ntfs-3g 先修复时，挂载要十几秒，10 秒不够用（部署时遇到过一次，挂到一半被终止）。所以给这个挂载单元单独加了一个 drop-in（`files/nas-disk-mount-timeout.conf`）。
 - **挂载点设成不可改动**：`/srv/nas/disk` 加了 `chattr +i`。盘没挂上时谁也往这个空目录里写不了，不会把只有 7GB 的板载存储写满。
 - **只能插 USB 2.0 口**：硬盘接在这块板子的 USB 3.0 口上会反复掉线。脚本发现硬盘在 USB 3.0 总线上会直接报错，提示换口。
-- **回收站跟着数据走**：接了硬盘以后回收站是硬盘上的 `.trash`，和文件在同一个分区。网页应用的文件接口不认这个目录：列目录、搜索、最近、打包都跳过它，按路径读写、改名、往里上传一律拒绝，用符号链接绕进去也一样。回收站自己的接口（列表、恢复、彻底删除、清空）照常。
+- **旧的回收站目录怎么处理**：网页应用以前有回收站，放在硬盘上的 `.trash`。本人出于隐私要求去掉“最近”和“回收站”以后，`30-webapp.sh` 部署时看到这个目录（还有更早以前板载存储上的 `/srv/nas/.trash`）：是空的就删掉；里面还有以前删掉的文件就不动，只打印一句提醒，确认不要了可以手动 `sudo rm -r` 删掉。没清掉的 `.trash` 在网页里照旧不显示。
 - **NTFS 上有两件事做不到**：网页应用改不了文件的权限，也指定不了文件的修改时间（只有文件的主人，也就是共享账号，可以）。所以上传完设权限这一步在硬盘上会被拒绝，程序当成没事；代价是网页上传的文件不保留原来的时间。
 - **开机顺序**：`nasweb.service` 里有 `After=srv-nas-disk.mount`，开机时等硬盘挂好再启动；没配硬盘时没有这个单元，这一项不起作用。
 
