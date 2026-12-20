@@ -89,7 +89,7 @@ fi
 include_line="include = $conf_file"
 if [ "$(tail -n 2 "$main_conf" 2>/dev/null)" != "$(printf '%s\n%s' "$marker" "$include_line")" ]; then
   note "在 $main_conf 末尾加入 include"
-  grep -q "^$marker" "$main_conf" && sed -i "\#^$marker#,+1d" "$main_conf"   # 位置不对的旧 include 先移走
+  grep -q "^$marker" "$main_conf" && sed -i '/^# Added by lubancat-nas (board\/10-samba.sh)/,+1d' "$main_conf"   # 位置不对的旧 include 先移走
   [ -n "$(tail -c 1 "$main_conf")" ] && echo >> "$main_conf"
   printf '%s\n%s\n' "$marker" "$include_line" >> "$main_conf"
   conf_changed=1
