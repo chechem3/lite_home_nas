@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：系统返回键、滚动位置、图片查看手势
 summary: 修三处在手机上用着别扭的地方：预览、对话框、菜单开着时按系统返回只关掉它而不离开当前文件夹；回到看过的文件夹时回到原来的滚动位置；图片双击放大（现在在手机上无效），并把查看图片的手势补齐；另外加一个明显的“选择”入口（多选其实一直有，只是藏得深）
-status: Draft          # Idea / Draft / Locked / Done
+status: Locked         # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
