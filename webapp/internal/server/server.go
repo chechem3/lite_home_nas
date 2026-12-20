@@ -23,9 +23,11 @@ import (
 const sessionTTL = 30 * 24 * time.Hour
 
 type Server struct {
-	handler http.Handler
-	servers []*http.Server
-	useTLS  []bool
+	handler  http.Handler
+	servers  []*http.Server
+	useTLS   []bool
+	certFile string // HTTPS 用的证书和私钥
+	keyFile  string
 }
 
 // New 按配置建好服务：共享目录、登录、缩略图缓存、路由。
@@ -59,7 +61,7 @@ func New(cfg *config.Config, version string) (*Server, error) {
 	})
 	mux.Handle("/", web.Handler())
 
-	s := &Server{handler: withSecurityHeaders(mux)}
+	s := &Server{handler: withSecurityHeaders(mux), certFile: cfg.CertFile, keyFile: cfg.KeyFile}
 	for _, l := range []struct {
 		addr string
 		tls  bool
@@ -91,7 +93,7 @@ func (s *Server) Run(ctx context.Context) error {
 		go func() {
 			var err error
 			if tls {
-				err = srv.ListenAndServeTLS("", "")
+				err = srv.ListenAndServeTLS(s.certFile, s.keyFile)
 			} else {
 				err = srv.ListenAndServe()
 			}
