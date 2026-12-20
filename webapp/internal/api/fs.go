@@ -11,6 +11,7 @@ import (
 
 // searchTimeout 是一次搜索最多花的时间；到时间就返回已经找到的。
 const searchTimeout = 5 * time.Second
+const recentTimeout = 3 * time.Second
 
 // ---- 请求体 ----
 
@@ -56,22 +57,22 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	entries, err := a.st.Search(q.Get("q"), q.Get("path"), limit, searchTimeout)
+	entries, complete, err := a.st.Search(q.Get("q"), q.Get("path"), limit, searchTimeout)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "complete": complete})
 }
 
 func (a *API) recent(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	entries, err := a.st.Recent(limit)
+	entries, complete, err := a.st.Recent(limit, recentTimeout)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "complete": complete})
 }
 
 func (a *API) usage(w http.ResponseWriter, _ *http.Request) {

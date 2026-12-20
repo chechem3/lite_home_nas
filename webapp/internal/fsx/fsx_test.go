@@ -291,31 +291,69 @@ func TestSearchAndRecent(t *testing.T) {
 		}
 	}
 
-	got, err := s.Search("img", "", 100, time.Second)
-	if err != nil || len(got) != 2 || got[0].Path != "照片/2026/img_0002.jpg" || got[1].Path != "照片/IMG_0001.jpg" {
-		t.Fatalf("搜索 img：%v %+v", err, got)
+	got, complete, err := s.Search("img", "", 100, time.Second)
+	if err != nil || !complete || len(got) != 2 || got[0].Path != "照片/2026/img_0002.jpg" || got[1].Path != "照片/IMG_0001.jpg" {
+		t.Fatalf("搜索 img：%v %v %+v", err, complete, got)
 	}
-	got, _ = s.Search("img", "照片", 1, time.Second)
-	if len(got) != 1 {
-		t.Fatalf("limit=1 应只返回 1 条：%+v", got)
+	// 达到 limit 条就停，并说明没搜完
+	got, complete, _ = s.Search("img", "照片", 1, time.Second)
+	if complete || len(got) != 1 {
+		t.Fatalf("limit=1 应只返回 1 条，并说明没搜完：%v %+v", complete, got)
 	}
-	got, _ = s.Search("说明", "", 0, time.Second)
-	if len(got) != 1 || got[0].Type != "file" {
-		t.Fatalf("搜索中文：%+v", got)
+	got, complete, _ = s.Search("说明", "", 0, time.Second)
+	if !complete || len(got) != 1 || got[0].Type != "file" {
+		t.Fatalf("搜索中文：%v %+v", complete, got)
 	}
-	got, _ = s.Search("nothing-here", "", 0, time.Second)
-	if got == nil || len(got) != 0 {
-		t.Fatalf("搜不到时应返回空列表：%v %+v", got, nil)
+	got, complete, _ = s.Search("nothing-here", "", 0, time.Second)
+	if !complete || got == nil || len(got) != 0 {
+		t.Fatalf("搜不到时应返回空列表：%v %+v", complete, got)
 	}
-	_, err = s.Search("  ", "", 0, time.Second)
+	_, _, err = s.Search("  ", "", 0, time.Second)
 	wantErr(t, err, CodeBadRequest)
 
-	recent, err := s.Recent(10)
-	if err != nil || len(recent) != 3 || recent[0].Path != "照片/2026/img_0002.jpg" || recent[2].Path != "照片/IMG_0001.jpg" {
-		t.Fatalf("最近文件应从新到旧：%v %+v", err, recent)
+	recent, complete, err := s.Recent(10, time.Second)
+	if err != nil || !complete || len(recent) != 3 || recent[0].Path != "照片/2026/img_0002.jpg" || recent[2].Path != "照片/IMG_0001.jpg" {
+		t.Fatalf("最近文件应从新到旧：%v %v %+v", err, complete, recent)
 	}
-	if recent, _ := s.Recent(2); len(recent) != 2 {
+	if recent, _, _ := s.Recent(2, time.Second); len(recent) != 2 {
 		t.Fatalf("limit=2 应只返回 2 条：%+v", recent)
+	}
+}
+
+// TestRecentTimeLimit 最近文件不是全盘都看：时间不够时按文件夹的修改时间从新到旧看，看完的只有排在前面的一部分，
+// 并说明没看完。
+func TestRecentTimeLimit(t *testing.T) {
+	s := newTestStore(t)
+	writeFile(t, filepath.Join(s.root, "a-old", "f.txt"), "1")
+	writeFile(t, filepath.Join(s.root, "b-new", "g.txt"), "2")
+	day := func(n int) time.Time { return time.Date(2020, 1, n, 0, 0, 0, 0, time.Local) }
+	// 文件夹的修改时间和里面文件的修改时间故意错开：按文件夹的修改时间决定先看谁
+	for path, m := range map[string]time.Time{
+		"a-old":       day(1),
+		"a-old/f.txt": day(30), // a-old 里的文件更新
+		"b-new":       day(20),
+		"b-new/g.txt": day(2),
+	} {
+		if err := os.Chtimes(filepath.Join(s.root, filepath.FromSlash(path)), m, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 时间只够看完共享目录和排在最前面的那一个文件夹
+	calls := 0
+	s.now = func() time.Time {
+		calls++
+		if calls > 3 {
+			return time.Now().Add(time.Hour)
+		}
+		return time.Now()
+	}
+	recent, complete, err := s.Recent(10, time.Second)
+	if err != nil || complete {
+		t.Fatalf("时间到了还没看完，应该说明没看完：%v %v", err, complete)
+	}
+	// b-new 的修改时间比 a-old 新，所以先看它；里面的文件虽然更旧，也在结果里
+	if len(recent) != 1 || recent[0].Path != "b-new/g.txt" {
+		t.Fatalf("应先看修改时间更新的文件夹：%+v", recent)
 	}
 }
 
@@ -559,11 +597,11 @@ func TestTrashInsideRoot(t *testing.T) {
 	}
 
 	// 搜索、最近文件、遍历都跳过回收站和系统文件夹里的东西
-	found, err := s.Search("txt", "", 100, time.Second)
+	found, _, err := s.Search("txt", "", 100, time.Second)
 	if err != nil || len(found) != 1 || found[0].Name != "keep.txt" {
 		t.Fatalf("搜索结果里不应该有回收站里的文件：%v %v", err, names(found))
 	}
-	recent, err := s.Recent(100)
+	recent, _, err := s.Recent(100, time.Second)
 	if err != nil || len(recent) != 1 || recent[0].Name != "keep.txt" {
 		t.Fatalf("最近文件里不应该有回收站里的文件：%v %v", err, names(recent))
 	}

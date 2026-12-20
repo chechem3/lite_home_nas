@@ -332,11 +332,14 @@ const q = ref('')
 const searching = ref(false)
 const searched = ref(false)
 const results = ref<Entry[]>([])
+/** 搜索结果可能不全（文件太多，到时间或到条数上限就停了） */
+const resultsPartial = ref(false)
 
 async function openSearch(): Promise<void> {
   searchOpen.value = true
   q.value = ''
   results.value = []
+  resultsPartial.value = false
   searched.value = false
   await nextTick()
   searchInputEl.value?.focus()
@@ -354,6 +357,7 @@ async function doSearch(): Promise<void> {
   try {
     const r = await fsSearch(kw, dirPath.value)
     results.value = r.entries
+    resultsPartial.value = r.complete === false
   } catch (e) {
     toast(errMsg(e), 'error')
   } finally {
@@ -517,7 +521,9 @@ function goParent(): void {
       <div class="search-body" data-testid="search-results">
         <div v-if="searching" class="state-hint">搜索中…</div>
         <div v-else-if="!searched" class="state-hint">输入关键字，回车搜索文件名</div>
-        <div v-else-if="results.length === 0" class="state-hint">没有找到匹配的文件</div>
+        <div v-else-if="results.length === 0" class="state-hint">
+          {{ resultsPartial ? '这部分里没有找到匹配的文件' : '没有找到匹配的文件' }}
+        </div>
         <template v-else>
           <div class="search-count" data-testid="search-count">找到 {{ results.length }} 项</div>
           <EntryItem
@@ -530,6 +536,9 @@ function goParent(): void {
             @activate="openResult"
           />
         </template>
+        <div v-if="resultsPartial && !searching && searched" class="state-hint" data-testid="search-partial">
+          文件太多，只搜索了一部分，结果可能不全。可以进到具体的文件夹里再搜。
+        </div>
       </div>
     </div>
 

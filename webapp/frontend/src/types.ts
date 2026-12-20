@@ -18,10 +18,14 @@ export interface ListResult {
 
 export interface SearchResult {
   entries: Entry[]
+  /** false：没搜完就到限了（时间或条数），结果可能不全。硬盘上文件很多时会这样 */
+  complete?: boolean
 }
 
 export interface RecentResult {
   entries: Entry[]
+  /** false：时间到了没看完，只是最近改动过的一部分文件夹里的文件 */
+  complete?: boolean
 }
 
 export interface Usage {

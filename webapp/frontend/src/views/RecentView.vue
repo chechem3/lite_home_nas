@@ -12,6 +12,8 @@ import Icon from '../components/Icon.vue'
 const entries = ref<Entry[]>([])
 const loading = ref(true)
 const errorText = ref('')
+/** 硬盘上文件很多时不会全看，只列最近改动过的一部分文件夹里的文件 */
+const partial = ref(false)
 
 const fileEntries = computed(() => entries.value.filter((e) => e.type === 'file'))
 
@@ -21,6 +23,7 @@ async function load(): Promise<void> {
   try {
     const r = await fsRecent(100)
     entries.value = r.entries
+    partial.value = r.complete === false
   } catch (e) {
     errorText.value = errMsg(e)
   } finally {
@@ -78,6 +81,9 @@ function subText(e: Entry): string {
         :more="false"
         @activate="open"
       />
+      <p v-if="partial" class="state-hint" data-testid="recent-partial">
+        盘上文件很多，这里只是最近改动过的一部分文件夹里的文件。
+      </p>
     </div>
   </div>
 </template>

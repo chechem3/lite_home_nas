@@ -89,7 +89,9 @@ export class NasApi {
 
   async purge(ids: string[]): Promise<void> {
     const res = await this.ctx.post('/api/trash/delete', { data: { ids } })
-    if (res.status() !== 200) throw new Error(`trash delete 失败: HTTP ${res.status()}`)
+    // 彻底删除成功时接口回 204（没有正文）。原来这里按 200 判断，一直当成失败，
+    // 测试的收尾于是静默跳过，回收站里留下测试条目
+    if (res.status() !== 204) throw new Error(`trash delete 失败: HTTP ${res.status()}`)
   }
 
   /** 清理回收站里属于 prefix（目录或前缀路径）的条目，不碰其他内容 */

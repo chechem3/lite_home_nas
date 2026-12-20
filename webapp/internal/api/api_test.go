@@ -312,11 +312,22 @@ func TestAPIFlow(t *testing.T) {
 	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"note.txt", "照片/2026/note.txt"}) {
 		t.Fatalf("搜索应不分大小写并包含子目录：%v", got)
 	}
+	if m["complete"] != true {
+		t.Fatalf("搜完了应报告 complete：%v", m["complete"])
+	}
+	// 到了条数上限就不再搜：告诉前端结果可能不全
+	_, m = e.json("GET", "/api/fs/search?"+query("q", "NOTE", "limit", "1"), nil)
+	if m["complete"] != false || len(entriesOf(m)) != 1 {
+		t.Fatalf("limit=1 时应只返回 1 条并说明没搜完：%v", m)
+	}
 	e.wantStatus(e.do("GET", "/api/fs/search?q=%20%20", nil, nil), 400, "关键字是空白")
 	_, m = e.json("GET", "/api/fs/recent?"+query("limit", "3"), nil)
 	// 改名、移动、复制都不改修改时间，所以最近改动过的排在最前面
 	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"page.html", "照片/2026/a (1).bin", "照片/2026/a.bin"}) {
 		t.Fatalf("最近文件（limit 3）：%v", got)
+	}
+	if m["complete"] != true {
+		t.Fatalf("文件不多时应全看完并报告 complete：%v", m["complete"])
 	}
 	_, m = e.json("GET", "/api/fs/recent", nil)
 	recent := pathsOf(entriesOf(m))
