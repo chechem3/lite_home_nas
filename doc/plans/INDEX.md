@@ -10,4 +10,4 @@
 | [lubancat1n_webapp_nav_ux](records/20261221_lubancat1n_webapp_nav_ux.md) | 鲁班猫家庭网盘 Web 应用：系统返回键、滚动位置、图片查看手势 | Done | 无 |
 | [lubancat1n_webapp_file_ops](records/20261221_lubancat1n_webapp_file_ops.md) | 鲁班猫家庭网盘 Web 应用：新建文件与在线编辑文本 | Locked | gsw-implement |
 | [lubancat1n_webapp_remove_recent_trash](records/20261221_lubancat1n_webapp_remove_recent_trash.md) | 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站” | Done | 无 |
-| [lubancat1n_webapp_video_player](records/20261221_lubancat1n_webapp_video_player.md) | 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速） | Draft | gsw-approve |
+| [lubancat1n_webapp_video_player](records/20261221_lubancat1n_webapp_video_player.md) | 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速） | Locked | gsw-implement（排在 file_ops 之后做） |

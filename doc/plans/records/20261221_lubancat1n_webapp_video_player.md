@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速）
 summary: 预览视频时换成自己的播放器：±10 秒按钮和双击快进、在画面上滑动调进度、拖进度条；倍速菜单并记住上次选的、长按临时倍速；记住看到哪里、上一个 / 下一个、选集、全屏、画中画、同名字幕
-status: Draft          # Idea / Draft / Locked / Done
+status: Locked         # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
