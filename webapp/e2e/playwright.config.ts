@@ -43,16 +43,23 @@ function pickPort(start: number): number {
 // Chromium 的 --ignore-certificate-errors-spki-list 只对这一个公钥生效，相当于手机上装了 CA 证书。
 // 同样要同步取得（配置文件是同步导出的）。
 function serverSpkiHash(url: URL): string {
+  // 不设 servername：Node 不接受用 IP 地址当 TLS 的服务器名（会挂在握手阶段）
   const script = `
     const tls = require('node:tls'), { X509Certificate, createHash } = require('node:crypto');
-    const s = tls.connect({ host: ${JSON.stringify(url.hostname)}, port: ${url.port || 443}, servername: ${JSON.stringify(url.hostname)}, rejectUnauthorized: false }, () => {
-      const der = s.getPeerCertificate(true).raw;
-      const spki = new X509Certificate(der).publicKey.export({ type: 'spki', format: 'der' });
-      process.stdout.write(createHash('sha256').update(spki).digest('base64'));
-      s.end();
+    const timer = setTimeout(() => { console.error('取板子证书超时'); process.exit(1); }, 15000);
+    const s = tls.connect({ host: ${JSON.stringify(url.hostname)}, port: ${url.port || 443}, rejectUnauthorized: false }, () => {
+      try {
+        const der = s.getPeerCertificate(true).raw;
+        const spki = new X509Certificate(der).publicKey.export({ type: 'spki', format: 'der' });
+        process.stdout.write(createHash('sha256').update(spki).digest('base64'));
+      } catch (e) {
+        console.error('取板子证书失败：' + e.message);
+        process.exitCode = 1;
+      }
+      s.destroy();
+      clearTimeout(timer);
     });
     s.on('error', (e) => { console.error('取板子证书失败：' + e.message); process.exit(1); });
-    setTimeout(() => { console.error('取板子证书超时'); process.exit(1); }, 15000);
   `
   return execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 20000 }).trim()
 }
