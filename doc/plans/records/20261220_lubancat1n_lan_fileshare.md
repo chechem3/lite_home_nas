@@ -1,7 +1,7 @@
 ---
 title: 野火鲁班猫 1N：局域网文件共享（eMMC 起步）
 summary: 在现有 Ubuntu 系统上用 Samba 开出局域网文件共享，先放在板载 eMMC 上；部署脚本进仓库，电脑和板子用同一个 Git 项目，可重复执行、可回滚
-status: Draft         # Idea / Draft / Locked / Done
+status: Locked        # Idea / Draft / Locked / Done
 class: M              # S / M / L（成稿时填）
 type:                 # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
