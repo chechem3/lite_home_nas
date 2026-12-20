@@ -2,7 +2,7 @@
 # 板端：把 USB 硬盘的数据分区挂载到 /srv/nas/disk，作为网盘的存储。可重复执行：
 # 已是目标状态时不做改动，最后报告“无需改动”。
 #
-# 做的事：找到分区、装 ntfs-3g、建挂载点、写 /etc/fstab（按需挂载，重启后自动可用）、挂上、自检。
+# 做的事：找到分区、装 ntfs-3g、建挂载点、写 /etc/fstab（开机自动挂载，盘不在时照常启动）、挂上、自检。
 # 硬盘上的数据不动：不格式化、不修改分区。
 #
 # 用法：
@@ -14,10 +14,11 @@ mount_dir=/srv/nas/disk
 fstab=/etc/fstab
 marker='# Added by lubancat-nas (board/25-disk.sh); uninstall.sh removes this line and the next one.'
 marker_re='^# Added by lubancat-nas (board/25-disk.sh)'
-# nofail：盘不在时系统照常启动；x-systemd.automount：访问挂载点时才挂载，盘不在就直接报错，
-# 不会落到挂载点下面的板载目录上；uid/gid/umask：NTFS 没有 Linux 的属主和权限位，
-# 这里统一指定成“共享账号所有、nas 组、同组可写”，Samba 和网页应用都能读写
-options='nofail,x-systemd.automount,x-systemd.device-timeout=15'
+# nofail：盘不在时系统照常启动；x-systemd.device-timeout：盘不在时最多等 15 秒，不拖慢开机；
+# uid/gid/umask：NTFS 没有 Linux 的属主和权限位，这里统一指定成“共享账号所有、nas 组、同组可写”，
+# Samba 和网页应用都能读写。
+# 没用 x-systemd.automount（按需挂载）：这块板子的内核没编译 autofs，用不了
+options='nofail,x-systemd.device-timeout=15'
 share_group=nas
 changed=0
 
@@ -73,8 +74,7 @@ if [ ! -d "$mount_dir" ]; then
 fi
 # 挂载点设成不可改动：这是第二道保险，盘没挂上时谁也往这个空目录里写不了，
 # 否则会把板载存储（只有 7GB）写满。
-# 挂上东西以后（哪怕只是按需挂载的空壳），这个路径指到的就不再是挂载点本身，这个属性看不到也改不了，
-# 所以只在什么都没挂时处理
+# 盘挂上以后这个路径指到的是硬盘的根目录，这个属性看不到也改不了，所以只在没挂载时处理
 if ! mountpoint -q "$mount_dir" && ! lsattr -d "$mount_dir" 2>/dev/null | cut -c1-20 | grep -q i; then
   note '把挂载点设成不可改动'
   chattr +i "$mount_dir"
@@ -95,26 +95,21 @@ if [ "$current" != "$want_line" ]; then
 fi
 
 # ---- 4. 挂载 ----
-# fstab 里带 x-systemd.automount 的那一行，systemd 会生成一个“按需挂载”单元：开机时自动起好，
-# 平时占着挂载点，有人访问才真正挂硬盘。这里启动一次是为了不重启也能用
-automount_unit=$(systemd-escape -p --suffix=automount "$mount_dir")
+# 写进 fstab 以后，systemd 开机时会自己挂。这里启动一次是为了不重启也能用；
+# 已经挂了但 fstab 那一行改过（换了盘）就重启一次挂载单元，让新的参数生效
 mount_unit=$(systemd-escape -p --suffix=mount "$mount_dir")
 systemctl daemon-reload
-if systemctl is-active --quiet "$automount_unit" 2>/dev/null && [ "$changed" = 1 ]; then
-  systemctl restart "$automount_unit"
-else
-  systemctl start "$automount_unit"
+action=start
+if [ "$changed" = 1 ] && systemctl is-active --quiet "$mount_unit" 2>/dev/null; then
+  action=restart
 fi
-# 访问一次挂载点，触发按需挂载。按需挂载的空壳本身就算挂载点，所以不能靠 mountpoint 判断要不要访问
-timeout 45 ls "$mount_dir" >/dev/null \
+systemctl "$action" "$mount_unit" \
   || die "硬盘挂载失败（看 journalctl -u $mount_unit 和 journalctl -b | grep -i ntfs）。如果盘上一次是在 Windows 里没有“安全弹出”就拔的，把它插回 Windows 安全弹出一次再试。"
 
 # ---- 5. 自检 ----
-# 同一个挂载点上会叠着两层：下面是按需挂载的空壳（autofs），上面是硬盘。findmnt 按这个路径各列一行，
-# 最上面一层在最后
-fs_type=$(findmnt -n -o FSTYPE "$mount_dir" 2>/dev/null | tail -n 1 || true)
+fs_type=$(findmnt -n -o FSTYPE "$mount_dir" 2>/dev/null || true)
 [ "$fs_type" = fuseblk ] || die "自检失败：$mount_dir 上现在不是 ntfs-3g（是 ${fs_type:-空的}；看 journalctl -u $mount_unit）。"
-mount_opts=$(findmnt -n -o OPTIONS "$mount_dir" 2>/dev/null | tail -n 1 || true)
+mount_opts=$(findmnt -n -o OPTIONS "$mount_dir" 2>/dev/null || true)
 printf '%s\n' "$mount_opts" | tr ',' '\n' | grep -qx rw || die "自检失败：硬盘是只读挂载的（$mount_opts）。"
 owner=$(stat -c '%U:%G %a' "$mount_dir")
 [ "$owner" = "$SMB_USER:$share_group 775" ] || die "自检失败：硬盘根目录是 $owner（应为 $SMB_USER:$share_group 775）。"

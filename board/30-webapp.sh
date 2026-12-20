@@ -62,18 +62,14 @@ fi
 
 # Web 应用和文件共享读写同一个目录，所以要先部署过文件共享
 getent group "$share_group" >/dev/null || die "板上没有用户组 $share_group：请先部署文件共享（board/apply.sh samba）。"
+
+# 确认硬盘真的挂上了：看这个路径上是什么文件系统。盘没挂上时它只是板载存储上的一个空目录（ext4）
+disk_ok() { [ "$(findmnt -n -o FSTYPE "$1" 2>/dev/null)" = fuseblk ]; }
 if [ "$trash_on_disk" = 1 ]; then
   disk_ok "$share_dir" || die "硬盘没有挂载到 $share_dir：先执行 board/apply.sh disk。"
 else
   [ -d "$share_dir" ] || die "找不到共享目录 $share_dir：请先部署文件共享。"
 fi
-
-# 确认硬盘真的挂上了：先访问一次（没挂的话这一下会触发按需挂载），再看这个路径最上面一层的文件系统。
-# 只用 mountpoint 判断不够：按需挂载的空壳（autofs）也算挂载点，盘不在时它照样在
-disk_ok() {
-  timeout 30 ls "$1" >/dev/null 2>&1 || true
-  [ "$(findmnt -n -o FSTYPE "$1" 2>/dev/null | tail -n 1)" = fuseblk ]
-}
 
 # ensure_dir 目录 属主 属组 权限：不存在或归属、权限不对时就建好或改对
 ensure_dir() {

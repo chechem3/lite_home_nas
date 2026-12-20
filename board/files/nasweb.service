@@ -1,6 +1,7 @@
 [Unit]
 Description=家庭网盘 Web 应用（nasweb）
-After=network.target
+# 用了硬盘时等硬盘挂好再启动。没配硬盘时没有 srv-nas-disk.mount 这个单元，这一项不起作用
+After=network.target srv-nas-disk.mount
 
 [Service]
 ExecStart=/usr/local/bin/nasweb -config /etc/nasweb/config.json

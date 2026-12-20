@@ -63,7 +63,6 @@ fi
 disk_mount=/srv/nas/disk
 if [ -f /etc/fstab ] && grep -q '^# Added by lubancat-nas (board/25-disk.sh)' /etc/fstab; then
   echo '==> 移除硬盘挂载'
-  systemctl stop "$(systemd-escape -p --suffix=automount "$disk_mount")" >/dev/null 2>&1 || true
   if mountpoint -q "$disk_mount"; then
     umount "$disk_mount" || die "卸载 $disk_mount 失败：还有程序在用它。处理后再执行一次。"
   fi
