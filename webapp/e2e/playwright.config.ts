@@ -38,6 +38,31 @@ function pickPort(start: number): number {
   throw new Error(`在 ${start}~${start + 19} 范围内没有找到空闲端口`)
 }
 
+// 板子用的是自签证书。Playwright 的 ignoreHTTPSErrors 管不到 Service Worker 脚本的下载
+// （Chromium 对这类请求照样报证书错误，注册会失败），所以再让浏览器按公钥信任板子：
+// Chromium 的 --ignore-certificate-errors-spki-list 只对这一个公钥生效，相当于手机上装了 CA 证书。
+// 同样要同步取得（配置文件是同步导出的）。
+function serverSpkiHash(url: URL): string {
+  const script = `
+    const tls = require('node:tls'), { X509Certificate, createHash } = require('node:crypto');
+    const s = tls.connect({ host: ${JSON.stringify(url.hostname)}, port: ${url.port || 443}, servername: ${JSON.stringify(url.hostname)}, rejectUnauthorized: false }, () => {
+      const der = s.getPeerCertificate(true).raw;
+      const spki = new X509Certificate(der).publicKey.export({ type: 'spki', format: 'der' });
+      process.stdout.write(createHash('sha256').update(spki).digest('base64'));
+      s.end();
+    });
+    s.on('error', (e) => { console.error('取板子证书失败：' + e.message); process.exit(1); });
+    setTimeout(() => { console.error('取板子证书超时'); process.exit(1); }, 15000);
+  `
+  return execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 20000 }).trim()
+}
+
+const launchArgs: string[] = []
+if (externalBase) {
+  const url = new URL(externalBase)
+  if (url.protocol === 'https:') launchArgs.push('--ignore-certificate-errors-spki-list=' + serverSpkiHash(url))
+}
+
 let baseURL: string
 let webServer: PlaywrightTestConfig['webServer']
 if (externalBase) {
@@ -78,6 +103,7 @@ const config: PlaywrightTestConfig = {
     trace: 'retain-on-failure',
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
+    launchOptions: { args: launchArgs },
   },
   webServer,
   projects: [

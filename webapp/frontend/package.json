@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build && node scripts/version-sw.mjs",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
     "test:e2e": "cd ../e2e && npm test"

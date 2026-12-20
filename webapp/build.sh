@@ -57,6 +57,7 @@ if [ "$build_frontend" = 1 ]; then
   mkdir -p internal/web/dist
   find internal/web/dist -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
   cp -r frontend/dist/. internal/web/dist/
+  grep -q '__NASWEB_BUILD__' internal/web/dist/sw.js && { echo 'sw.js 里的构建版本没有被替换：检查 frontend/scripts/version-sw.mjs。' >&2; exit 1; }
 fi
 [ -f internal/web/dist/index.html ] || { echo 'internal/web/dist 里没有前端产物：去掉 --go-only 重新构建。' >&2; exit 1; }
 

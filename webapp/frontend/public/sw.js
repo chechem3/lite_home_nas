@@ -1,6 +1,8 @@
 /* 家庭网盘 Service Worker（手写，不依赖 workbox） */
 /* eslint-disable no-restricted-globals */
-const CACHE = 'nasweb-v1'
+// 缓存名带着构建版本：构建的最后一步（scripts/version-sw.mjs）把下面缓存名里的占位符换成产物哈希，
+// 前端一更新版本就变，新的 Service Worker 激活时会删掉旧版本的缓存
+const CACHE = 'nasweb-__NASWEB_BUILD__'
 
 // 安装时预缓存的资源
 const PRECACHE = [
