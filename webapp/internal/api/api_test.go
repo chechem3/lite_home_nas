@@ -572,3 +572,100 @@ func TestDispositionAndTypes(t *testing.T) {
 		t.Fatalf("%s", got)
 	}
 }
+
+func TestAPICreateAndSaveText(t *testing.T) {
+	e := newEnv(t)
+	e.wantStatus(e.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "登录")
+
+	// 没登录时这两个接口也要登录：换一个不带 Cookie 的客户端
+	anon := &http.Client{}
+	for _, c := range []struct{ method, path string }{{"POST", "/api/fs/create"}, {"PUT", "/api/text"}} {
+		req, _ := http.NewRequest(c.method, e.srv.URL+c.path, strings.NewReader(`{}`))
+		res, err := anon.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 401 {
+			t.Fatalf("没登录访问 %s 应回 401，实际 %d", c.path, res.StatusCode)
+		}
+	}
+
+	// 新建文件
+	status, m := e.json("POST", "/api/fs/create", map[string]string{"path": "", "name": "笔记.txt"})
+	if status != 200 || m["name"] != "笔记.txt" || m["type"] != "file" || m["size"] != float64(0) || m["path"] != "笔记.txt" {
+		t.Fatalf("新建文件：%d %v", status, m)
+	}
+	e.wantStatus(e.do("POST", "/api/fs/create", mustJSON(t, map[string]string{"path": "", "name": "笔记.txt"}), nil), 409, "同名文件已经存在")
+	e.wantStatus(e.do("POST", "/api/fs/create", mustJSON(t, map[string]string{"path": "", "name": "a/b.txt"}), nil), 400, "名字里带路径")
+	e.wantStatus(e.do("POST", "/api/fs/create", mustJSON(t, map[string]string{"path": "不存在的文件夹", "name": "x.txt"}), nil), 404, "在不存在的文件夹里新建")
+
+	// 保存文本：返回新的条目（带新的修改时间）
+	status, m = e.json("PUT", "/api/text", map[string]string{"path": "笔记.txt", "text": "你好\n"})
+	if status != 200 || m["name"] != "笔记.txt" || m["type"] != "file" || m["size"] != float64(len("你好\n")) {
+		t.Fatalf("保存文本：%d %v", status, m)
+	}
+	mtime1, _ := m["mtime"].(string)
+	if _, err := time.Parse(time.RFC3339, mtime1); err != nil {
+		t.Fatalf("保存后返回的修改时间不是 RFC3339：%q", mtime1)
+	}
+	if status, m = e.json("GET", "/api/text?path="+esc("笔记.txt"), nil); status != 200 || m["text"] != "你好\n" {
+		t.Fatalf("保存后再读出来不对：%d %v", status, m)
+	}
+
+	// 带着正确的修改时间保存：成功
+	status, m = e.json("PUT", "/api/text", map[string]string{"path": "笔记.txt", "text": "第二版\n", "mtime": mtime1})
+	if status != 200 {
+		t.Fatalf("带着正确的修改时间保存：%d %v", status, m)
+	}
+	// 带着旧的修改时间保存：从开始编辑到现在文件被改过了，409，内容不变
+	e.wantStatus(e.do("PUT", "/api/text", mustJSON(t, map[string]string{"path": "笔记.txt", "text": "要盖掉的\n", "mtime": mtime1}), nil), 409, "带着旧的修改时间保存")
+	if status, m = e.json("GET", "/api/text?path="+esc("笔记.txt"), nil); status != 200 || m["text"] != "第二版\n" {
+		t.Fatalf("冲突时内容被改了：%d %v", status, m)
+	}
+	e.wantStatus(e.do("PUT", "/api/text", mustJSON(t, map[string]string{"path": "笔记.txt", "text": "x", "mtime": "昨天"}), nil), 400, "mtime 不合法")
+	e.wantStatus(e.do("PUT", "/api/text", []byte(`不是 json`), nil), 400, "请求体不是 JSON")
+}
+
+func TestAPISaveTextRefuses(t *testing.T) {
+	e := newEnv(t)
+	e.wantStatus(e.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "登录")
+	e.wantStatus(e.do("POST", "/api/fs/mkdir", mustJSON(t, map[string]string{"path": "", "name": "文件夹"}), nil), 200, "新建文件夹")
+	// 开头带空字节的“图片”（PNG 的文件头就是这样）
+	e.wantStatus(e.do("PUT", "/api/upload?path=&name="+esc("图片.png")+"&done=1", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00"), nil), 200, "上传图片")
+	e.wantStatus(e.do("POST", "/api/fs/create", mustJSON(t, map[string]string{"path": "", "name": "笔记.txt"}), nil), 200, "新建文件")
+
+	for _, c := range []struct {
+		what, path, text string
+		want             int
+	}{
+		{"越界的路径", "../x.txt", "x", 400},
+		{"文件夹", "文件夹", "x", 400},
+		{"不是文本文件", "图片.png", "x", 415},
+		{"内容超过 256KB", "笔记.txt", strings.Repeat("a", 256<<10+1), 413},
+	} {
+		r := e.do("PUT", "/api/text", mustJSON(t, map[string]string{"path": c.path, "text": c.text}), nil)
+		if r.status != c.want {
+			t.Errorf("%s：应回 %d，实际 %d：%s", c.what, c.want, r.status, r.body)
+		}
+	}
+	e.wantStatus(e.do("PUT", "/api/text", mustJSON(t, map[string]string{"path": "笔记.txt", "text": strings.Repeat("a", 2<<20)}), nil), 413, "整个请求体超过 2MB")
+	e.wantStatus(e.do("POST", "/api/fs/create", mustJSON(t, map[string]string{"path": "", "name": "a/b.txt"}), nil), 400, "名字里带路径")
+
+	// 这些被拒绝的请求没有改动已有的文件（新建的那个还是空的）
+	if status, m := e.json("GET", "/api/text?path="+esc("笔记.txt"), nil); status != 200 || m["text"] != "" {
+		t.Fatalf("被拒绝的保存改动了文件：%d %v", status, m)
+	}
+	// 也没有在硬盘上多出任何文件（连界面上看不到的临时文件也没有）
+	dirents, err := os.ReadDir(e.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range dirents {
+		names = append(names, d.Name())
+	}
+	if strings.Join(names, "|") != "图片.png|文件夹|笔记.txt" {
+		t.Fatalf("硬盘上多出了文件：%v", names)
+	}
+}

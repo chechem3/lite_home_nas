@@ -48,6 +48,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/fs/usage", a.usage)
 	mux.HandleFunc("GET /api/fs/meta", a.meta)
 	mux.HandleFunc("POST /api/fs/mkdir", a.mkdir)
+	mux.HandleFunc("POST /api/fs/create", a.create)
 	mux.HandleFunc("POST /api/fs/rename", a.rename)
 	mux.HandleFunc("POST /api/fs/move", a.move)
 	mux.HandleFunc("POST /api/fs/copy", a.copy)
@@ -59,6 +60,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/zip", a.zip)
 	mux.HandleFunc("GET /api/thumb", a.thumb)
 	mux.HandleFunc("GET /api/text", a.text)
+	mux.HandleFunc("PUT /api/text", a.saveText)
 	return a.auth.RequireSession("/api/health", "/api/login")(mux)
 }
 
@@ -139,15 +141,27 @@ func statusFor(code string) int {
 		return http.StatusNotFound
 	case fsx.CodeExists, fsx.CodeConflict:
 		return http.StatusConflict
+	case fsx.CodeTooLarge:
+		return http.StatusRequestEntityTooLarge
+	case fsx.CodeUnsupported:
+		return http.StatusUnsupportedMediaType
 	}
 	return http.StatusInternalServerError
 }
 
 // decodeJSON 读请求体里的 JSON（最多 1MB）。
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	body := http.MaxBytesReader(w, r.Body, 1<<20)
-	dec := json.NewDecoder(body)
-	if err := dec.Decode(v); err != nil {
+	return decodeJSONLimit(w, r, v, 1<<20)
+}
+
+// decodeJSONLimit 读请求体里的 JSON，最多 max 字节；超了回 413，不是 JSON 回 400。
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, v any, max int64) error {
+	body := http.MaxBytesReader(w, r.Body, max)
+	if err := json.NewDecoder(body).Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return &auth.Error{Status: http.StatusRequestEntityTooLarge, Code: fsx.CodeTooLarge, Message: "发过来的内容太大"}
+		}
 		return &auth.Error{Status: http.StatusBadRequest, Code: fsx.CodeBadRequest, Message: "请求的内容不是合法的 JSON"}
 	}
 	return nil

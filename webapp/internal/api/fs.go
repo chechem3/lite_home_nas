@@ -89,6 +89,21 @@ func (a *API) mkdir(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entry)
 }
 
+// create 新建一个空文件。同名已经存在时回 409，不会覆盖它。
+func (a *API) create(w http.ResponseWriter, r *http.Request) {
+	var b nameBody
+	if err := decodeJSON(w, r, &b); err != nil {
+		writeErr(w, err)
+		return
+	}
+	entry, err := a.st.CreateFile(b.Path, b.Name)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
+
 func (a *API) rename(w http.ResponseWriter, r *http.Request) {
 	var b nameBody
 	if err := decodeJSON(w, r, &b); err != nil {

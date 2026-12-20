@@ -26,6 +26,7 @@ const (
 	CodeNotDir      = "not_dir"      // 需要文件夹，却给了一个文件
 	CodeIO          = "io"           // 磁盘等系统错误
 	CodeUnsupported = "unsupported"  // 这种文件做不了这件事
+	CodeTooLarge    = "too_large"    // 内容太大
 )
 
 // Error 是带错误码的错误。

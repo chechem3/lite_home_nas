@@ -256,3 +256,39 @@ func (a *API) text(w http.ResponseWriter, r *http.Request) {
 		"encoding":  encodingName,
 	})
 }
+
+// textBodyLimit 是保存文本时请求体的上限。text 本身最多 256KB，但放进 JSON 以后某些字符会被转义成 6 个字节
+// （比如 < 会变成 \u003c），所以上限要放宽到 2MB。
+const textBodyLimit = 2 << 20
+
+type textBody struct {
+	Path  string `json:"path"`
+	Text  string `json:"text"`
+	MTime string `json:"mtime"` // 开始编辑时文件的修改时间（接口返回条目时的写法）；给了就核对
+}
+
+// saveText 把一个文本文件的全部内容换成请求里的 text，返回新的条目。
+// 带着编辑时看到的 mtime：从那时到现在文件在别处被改过了就回 409，不盖掉。
+// text 超过 256KB 回 413；不是文本文件（开头有空白字节）回 415；替换不了（文件被别的程序开着）回 409 并说明原因。
+func (a *API) saveText(w http.ResponseWriter, r *http.Request) {
+	var b textBody
+	if err := decodeJSONLimit(w, r, &b, textBodyLimit); err != nil {
+		writeErr(w, err)
+		return
+	}
+	var expectMtime time.Time
+	if b.MTime != "" {
+		t, err := time.Parse(time.RFC3339, b.MTime)
+		if err != nil {
+			writeErr(w, badRequest("mtime 不是合法的时间"))
+			return
+		}
+		expectMtime = t
+	}
+	entry, err := a.st.SaveText(b.Path, b.Text, expectMtime)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
