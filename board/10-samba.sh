@@ -84,17 +84,14 @@ if ! cmp -s "$wanted" "$conf_file"; then
   conf_changed=1
 fi
 
-# 主配置只在 [global] 段加两行：一行标记、一行 include，其余保持系统默认
+# 主配置只在文件末尾加两行：一行标记、一行 include，其余保持系统默认。
+# 必须放在末尾：被包含的文件里有 [share] 段，放在别处会把后面的设置划进这个段，使它们失效
 include_line="include = $conf_file"
-grep -q '^\[global\]' "$main_conf" || die "$main_conf 里找不到 [global] 段，没法加入 include。"
-if ! grep -qxF "$include_line" "$main_conf"; then
-  note "在 $main_conf 的 [global] 段加入 include"
-  awk -v marker="$marker" -v inc="$include_line" '
-    { print }
-    /^\[global\]/ && !done { print marker; print inc; done = 1 }
-  ' "$main_conf" > "$main_conf.new"
-  cat "$main_conf.new" > "$main_conf"   # 用 cat 覆盖内容，保留原文件的属主和权限
-  rm -f "$main_conf.new"
+if [ "$(tail -n 2 "$main_conf" 2>/dev/null)" != "$(printf '%s\n%s' "$marker" "$include_line")" ]; then
+  note "在 $main_conf 末尾加入 include"
+  grep -q "^$marker" "$main_conf" && sed -i "\#^$marker#,+1d" "$main_conf"   # 位置不对的旧 include 先移走
+  [ -n "$(tail -c 1 "$main_conf")" ] && echo >> "$main_conf"
+  printf '%s\n%s\n' "$marker" "$include_line" >> "$main_conf"
   conf_changed=1
 fi
 
