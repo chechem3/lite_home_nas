@@ -81,7 +81,7 @@ W1–W14 用一个脚本一次跑完，共 51 项检查；部署在板子上的�
 
 原因多半是物理的：网线、水晶头或路由器端口的信号质量在千兆下不够。中间排除了一种做法：关闭自协商、强制 100Mbps 全双工，这时路由器那一侧会用并行检测回落到半双工，两边不一致，速度减半。所以采用的是“自协商保持开启，只把宣告的速率收窄到 10/100”。
 
-处理：新增部署步骤 `board/apply.sh net-100m`（板端 `board/20-link.sh`），装一个 NetworkManager 事件脚本，eth0 每次连上后收窄宣告的速率；`net-auto` 取消，`uninstall` 一并取消。写进了 `board/README.md` 的部署、排错和设计说明。**这只是临时措施：换过网线或路由器端口后执行 `board/apply.sh net-auto` 恢复千兆。**
+处理：新增部署步骤 `board/apply.sh net-100m`（板端 `board/20-link.sh`），装一个 NetworkManager 事件脚本，eth0 每次连上后收窄宣告的速率；`net-auto` 取消。写进了 `board/README.md` 的部署、排错和设计说明。**本人随后决定不换网线，这块板子一直用 100Mbps：所以它是板子网络的固定设置，README 里是正式的部署步骤，`uninstall` 不取消它（改动在提交 `dc05798`，重新验证过卸载再部署）。**
 
 ## 怎么实现的
 
@@ -136,7 +136,7 @@ W1–W14 用一个脚本一次跑完，共 51 项检查；部署在板子上的�
 | `board/apply.sh` | 新增 `webapp`、`net-100m`、`net-auto` 三个步骤 |
 | `board/30-webapp.sh` | 板端部署 |
 | `board/20-link.sh`、`board/files/nas-link-speed.sh` | 网口限速（计划之外） |
-| `board/uninstall.sh` | 回滚加上网页应用和网口限速 |
+| `board/uninstall.sh` | 回滚加上网页应用（网口限速不动） |
 | `board/files/nasweb.service`、`board/files/nasweb-config.json` | systemd 单元和配置模板 |
 | `board/README.md` | 改成同时覆盖文件共享和网页应用 |
 | `.gitignore`、`.gitattributes` | 忽略前端依赖、构建产物、端到端测试的依赖；全部文本文件固定 LF 换行（板子上是 Linux，脚本带 CRLF 会跑不起来） |
@@ -161,7 +161,7 @@ W1–W14 用一个脚本一次跑完，共 51 项检查；部署在板子上的�
 
 计划之外的改动：
 
-- **网口限速**（`board/apply.sh net-100m`、`net-auto`，`board/20-link.sh`，`board/files/nas-link-speed.sh`，`uninstall.sh` 一并取消）。原因见上文“网口”。这是针对这块板子硬件的临时措施，不属于网页应用本身。
+- **网口限速**（`board/apply.sh net-100m`、`net-auto`，`board/20-link.sh`，`board/files/nas-link-speed.sh`）。原因见上文“网口”。本人决定一直用 100Mbps，所以它是这块板子网络的固定设置，不属于网页应用本身，`uninstall` 也不动它。
 - **排查网口时在板子上做过的事**：临时改过几次网口速率（都已恢复，现在是上面说的限速状态）；建过一个 NetworkManager 连接配置 `eth0-100m` 做实验，已经删除（`/etc/NetworkManager/system-connections/` 是空的，和原来一样）；没有安装新软件包，排查用的 `ping`、`ethtool`、`nstat` 都是系统自带的；留下的临时文件已清理。
 - **电脑这边**：Go 1.27.5 解压在用户目录下的 `Programs/Go`（不改系统设置）；前端和端到端测试的 npm 依赖装在各自的 `node_modules`（不进 git）；Playwright 用的是系统里已有的 Edge，没有另外下载浏览器。
 
@@ -175,7 +175,7 @@ W1–W14 用一个脚本一次跑完，共 51 项检查；部署在板子上的�
 
 ## 遗留
 
-- **千兆链路的根因没有解决**：网口限速是临时措施，上传下载上限约 11MB/s。建议换一根网线或换一个路由器端口，然后 `board/apply.sh net-auto` 恢复千兆并重新测速；如果换了网线还是丢包，就保持 `net-100m`，问题可能在板子的网口本身。
+- **网口固定用 100Mbps**：本人认为网线比较差，决定不换线，不关心是不是千兆。上传下载上限约 11MB/s。以后换了好的网线想恢复千兆，执行 `board/apply.sh net-auto`。
 - **手机上没有真机验证**：安卓 Chrome 的“安装应用”、iPhone 的“添加到主屏幕”、系统里安装并信任 CA 证书，这几步只核对了条件（清单、图标、Service Worker、证书有效期和用途），需要拿本人的手机试。应用里的“安装与证书”页面有分步指引。
 - **上传任务不跨页面保留**：同一次上传里出错重试会接着传；刷新或关掉页面后再传同一个文件，是从头开始。
 - **按计划不做的**：分享链接、在线解压、Office 预览和编辑、文件版本、相册时间线、视频转码。多个用户、权限也没有——只有一个密码。
