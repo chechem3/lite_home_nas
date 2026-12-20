@@ -52,11 +52,11 @@ if [ "$build_frontend" = 1 ]; then
     [ -d node_modules ] || npm ci --no-audit --no-fund
     npm run build
   )
-  # 构建产物放进 internal/web/dist，编译时嵌进可执行文件
-  rm -rf internal/web/dist
+  # 构建产物放进 internal/web/dist，编译时嵌进可执行文件。
+  # .keep 是进 git 的占位文件（让这个目录在仓库里存在），清旧产物时把它留下
   mkdir -p internal/web/dist
+  find internal/web/dist -mindepth 1 -maxdepth 1 ! -name .keep -exec rm -rf {} +
   cp -r frontend/dist/. internal/web/dist/
-  touch internal/web/dist/.keep
 fi
 [ -f internal/web/dist/index.html ] || { echo 'internal/web/dist 里没有前端产物：去掉 --go-only 重新构建。' >&2; exit 1; }
 
