@@ -1,0 +1,490 @@
+package fsx
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	base := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(base, "share"), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(filepath.Join(base, "share"), filepath.Join(base, "trash"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o664); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func names(entries []Entry) []string {
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Name
+	}
+	return out
+}
+
+func join(names ...string) string { return strings.Join(names, "|") }
+
+func wantErr(t *testing.T, err error, code string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("期望报错 %s，实际没报错", code)
+	}
+	var e *Error
+	if !errors.As(err, &e) || e.Code != code {
+		t.Fatalf("期望错误码 %s，实际是 %v", code, err)
+	}
+}
+
+func TestCleanRelAndName(t *testing.T) {
+	for _, p := range []string{"", "a", "a/b", "照片 2026/ IMG_1.jpg", ".hidden", "a..b", "名字(1).txt"} {
+		if got, err := CleanRel(p); err != nil || got != p {
+			t.Errorf("CleanRel(%q) = %q, %v；期望原样返回", p, got, err)
+		}
+	}
+	for _, p := range []string{"/etc/passwd", "a/", "/a", "a//b", ".", "..", "a/../b", "a/./b", "../x", `a\b`, "a\x00b", "a/.."} {
+		if _, err := CleanRel(p); err == nil {
+			t.Errorf("CleanRel(%q) 没有报错", p)
+		} else {
+			wantErr(t, err, CodeInvalid)
+		}
+	}
+	for _, n := range []string{"新建文件夹", "a b", ".hidden", "名字(1).txt"} {
+		if got, err := CleanName(n); err != nil || got != n {
+			t.Errorf("CleanName(%q) = %q, %v", n, got, err)
+		}
+	}
+	for _, n := range []string{"", "   ", "a/b", `a\b`, ".", "..", "a\x00"} {
+		_, err := CleanName(n)
+		if err == nil {
+			t.Errorf("CleanName(%q) 没有报错", n)
+		} else {
+			wantErr(t, err, CodeInvalid)
+		}
+	}
+}
+
+func TestListSortsAndHides(t *testing.T) {
+	s := newTestStore(t)
+	writeFile(t, filepath.Join(s.root, "b.txt"), "22")
+	writeFile(t, filepath.Join(s.root, "A.txt"), "1")
+	writeFile(t, filepath.Join(s.root, "._A.txt"), "junk")
+	writeFile(t, filepath.Join(s.root, "Thumbs.db"), "x")
+	writeFile(t, filepath.Join(s.root, ".b.txt.u1.part"), "x")
+	if err := os.Mkdir(filepath.Join(s.root, "zdir"), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(s.root, "b.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := s.List("", "name", "asc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := join(names(entries)...); got != "zdir|A.txt|b.txt" {
+		t.Fatalf("按名称升序：%s", got)
+	}
+	entries, _ = s.List("", "name", "desc")
+	if got := join(names(entries)...); got != "zdir|b.txt|A.txt" {
+		t.Fatalf("按名称降序，文件夹仍应在前：%s", got)
+	}
+	entries, _ = s.List("", "size", "asc")
+	if got := join(names(entries)...); got != "zdir|A.txt|b.txt" {
+		t.Fatalf("按大小升序：%s", got)
+	}
+	entries, _ = s.List("", "mtime", "desc")
+	if got := join(names(entries)...); got != "zdir|A.txt|b.txt" {
+		t.Fatalf("按时间降序：%s", got)
+	}
+	if _, err := s.List("A.txt", "name", "asc"); err == nil {
+		t.Fatal("列一个文件应该报错")
+	} else {
+		wantErr(t, err, CodeNotDir)
+	}
+	_, err = s.List("nope", "name", "asc")
+	wantErr(t, err, CodeNotFound)
+}
+
+func TestMkdirRenameMoveCopy(t *testing.T) {
+	s := newTestStore(t)
+
+	e, err := s.Mkdir("", "新建")
+	if err != nil || e.Type != "dir" || e.Path != "新建" {
+		t.Fatalf("新建文件夹：%v %+v", err, e)
+	}
+	_, err = s.Mkdir("", "新建")
+	wantErr(t, err, CodeExists)
+	if _, err := s.Mkdir("", "a/b/c"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Mkdir("", "a/b/c/../d")
+	wantErr(t, err, CodeInvalid)
+
+	e, err = s.Rename("a/b/c", "d")
+	if err != nil || e.Path != "a/b/d" {
+		t.Fatalf("改名：%v %+v", err, e)
+	}
+	writeFile(t, filepath.Join(s.root, "a", "b", "x.txt"), "x")
+	_, err = s.Rename("a/b/d", "x.txt")
+	wantErr(t, err, CodeExists)
+	_, err = s.Rename("a/b/x.txt", "y/z.txt")
+	wantErr(t, err, CodeInvalid)
+	_, err = s.Rename("", "root")
+	wantErr(t, err, CodeInvalid)
+
+	if err := s.Move([]string{"a/b/d"}, "新建"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Stat("新建/d"); err != nil {
+		t.Fatalf("移动后新位置找不到：%v", err)
+	}
+	if _, _, err := s.Stat("a/b/d"); err == nil {
+		t.Fatal("移动后旧位置还在")
+	}
+	err = s.Move([]string{"新建"}, "新建")
+	wantErr(t, err, CodeConflict)
+	err = s.Move([]string{"a"}, "a/b")
+	wantErr(t, err, CodeConflict)
+	err = s.Move([]string{""}, "新建")
+	wantErr(t, err, CodeInvalid)
+	err = s.Move(nil, "新建")
+	wantErr(t, err, CodeBadRequest)
+
+	if err := s.Copy([]string{"新建/d", "a/b/x.txt"}, "a/b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Stat("新建/d"); err != nil {
+		t.Fatal("复制不该删掉原来的")
+	}
+	for _, p := range []string{"a/b/d", "a/b/x (1).txt"} {
+		if _, _, err := s.Stat(p); err != nil {
+			t.Fatalf("复制后找不到 %s：%v", p, err)
+		}
+	}
+	err = s.Copy([]string{"a"}, "a/b")
+	wantErr(t, err, CodeConflict)
+
+	// 文件夹连内容一起移动
+	writeFile(t, filepath.Join(s.root, "a", "b", "x.txt"), "hello")
+	if err := s.Move([]string{"a/b"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(filepath.Join(s.root, "b", "x.txt"))
+	if err != nil || string(content) != "hello" {
+		t.Fatalf("移动文件夹后内容不对：%v %q", err, content)
+	}
+}
+
+func TestTrash(t *testing.T) {
+	s := newTestStore(t)
+	writeFile(t, filepath.Join(s.root, "one.txt"), "1")
+	writeFile(t, filepath.Join(s.root, "dir", "two.txt"), "22")
+	writeFile(t, filepath.Join(s.root, ".one.txt.u9.part"), "half")
+
+	ids, err := s.Delete([]string{"one.txt", "dir", "dir"})
+	if err != nil || len(ids) != 2 {
+		t.Fatalf("删除：%v %v", err, ids)
+	}
+	if _, _, err := s.Stat("one.txt"); err == nil {
+		t.Fatal("删除后文件还在共享目录里")
+	}
+	_, err = s.Delete([]string{".."})
+	wantErr(t, err, CodeInvalid)
+	_, err = s.Delete([]string{""})
+	wantErr(t, err, CodeInvalid)
+
+	list, err := s.TrashList()
+	if err != nil || len(list) != 2 {
+		t.Fatalf("回收站列表：%v %+v", err, list)
+	}
+	if list[0].Path != "dir" || !list[0].IsDir || list[0].Size != 2 || list[0].Name != "dir" {
+		t.Fatalf("回收站条目不对：%+v", list[0])
+	}
+	if list[1].Path != "one.txt" || list[1].Size != 1 {
+		t.Fatalf("回收站条目不对：%+v", list[1])
+	}
+
+	paths, err := s.Restore([]string{ids[0]})
+	if err != nil || len(paths) != 1 || paths[0] != "one.txt" {
+		t.Fatalf("恢复：%v %v", err, paths)
+	}
+	if c, err := os.ReadFile(filepath.Join(s.root, "one.txt")); err != nil || string(c) != "1" {
+		t.Fatalf("恢复后内容不对：%v %q", err, c)
+	}
+	if list, _ := s.TrashList(); len(list) != 1 {
+		t.Fatalf("恢复后回收站应剩 1 项：%+v", list)
+	}
+	_, err = s.Restore([]string{"1-deadbeef"})
+	wantErr(t, err, CodeNotFound)
+	_, err = s.Restore([]string{"../x"})
+	wantErr(t, err, CodeNotFound)
+
+	// 原位置被占用：恢复成 "名字 (1)"
+	ids2, err := s.Delete([]string{"one.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(s.root, "one.txt"), "new")
+	if paths, err := s.Restore(ids2); err != nil || paths[0] != "one (1).txt" {
+		t.Fatalf("原位置被占时应恢复成 one (1).txt：%v %v", err, paths)
+	}
+
+	if err := s.TrashDelete([]string{ids[1]}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.TrashList(); len(list) != 0 {
+		t.Fatalf("彻底删除后回收站应为空：%+v", list)
+	}
+	// 上传到一半的临时文件不会被当成回收站条目或共享目录里的文件
+	entries, _ := s.List("", "name", "asc")
+	if got := join(names(entries)...); got != "one (1).txt|one.txt" {
+		t.Fatalf("临时文件不该出现在列表里：%s", got)
+	}
+
+	writeFile(t, filepath.Join(s.root, "three.txt"), "3")
+	if _, err := s.Delete([]string{"three.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EmptyTrash(); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.TrashList(); len(list) != 0 {
+		t.Fatalf("清空后回收站应为空：%+v", list)
+	}
+}
+
+func TestSearchAndRecent(t *testing.T) {
+	s := newTestStore(t)
+	writeFile(t, filepath.Join(s.root, "照片", "IMG_0001.jpg"), "a")
+	writeFile(t, filepath.Join(s.root, "照片", "2026", "img_0002.jpg"), "bb")
+	writeFile(t, filepath.Join(s.root, "文档", "说明.txt"), "ccc")
+	base := time.Date(2020, 1, 1, 0, 0, 0, 0, time.Local)
+	for i, p := range []string{"照片/IMG_0001.jpg", "文档/说明.txt", "照片/2026/img_0002.jpg"} {
+		m := base.Add(time.Duration(i) * time.Hour)
+		if err := os.Chtimes(filepath.Join(s.root, filepath.FromSlash(p)), m, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.Search("img", "", 100, time.Second)
+	if err != nil || len(got) != 2 || got[0].Path != "照片/2026/img_0002.jpg" || got[1].Path != "照片/IMG_0001.jpg" {
+		t.Fatalf("搜索 img：%v %+v", err, got)
+	}
+	got, _ = s.Search("img", "照片", 1, time.Second)
+	if len(got) != 1 {
+		t.Fatalf("limit=1 应只返回 1 条：%+v", got)
+	}
+	got, _ = s.Search("说明", "", 0, time.Second)
+	if len(got) != 1 || got[0].Type != "file" {
+		t.Fatalf("搜索中文：%+v", got)
+	}
+	got, _ = s.Search("nothing-here", "", 0, time.Second)
+	if got == nil || len(got) != 0 {
+		t.Fatalf("搜不到时应返回空列表：%v %+v", got, nil)
+	}
+	_, err = s.Search("  ", "", 0, time.Second)
+	wantErr(t, err, CodeBadRequest)
+
+	recent, err := s.Recent(10)
+	if err != nil || len(recent) != 3 || recent[0].Path != "照片/2026/img_0002.jpg" || recent[2].Path != "照片/IMG_0001.jpg" {
+		t.Fatalf("最近文件应从新到旧：%v %+v", err, recent)
+	}
+	if recent, _ := s.Recent(2); len(recent) != 2 {
+		t.Fatalf("limit=2 应只返回 2 条：%+v", recent)
+	}
+}
+
+func TestUpload(t *testing.T) {
+	s := newTestStore(t)
+	put := func(dir, name, uid string, data string, offset int64, done, overwrite bool) (Entry, int64, error) {
+		return s.Upload(dir, name, uid, strings.NewReader(data), offset, done, overwrite, nil)
+	}
+
+	// 整个文件一次传完
+	e, _, err := put("", "a.bin", "u1", "0123456789", 0, true, false)
+	if err != nil || e.Size != 10 || e.Path != "a.bin" || e.Type != "file" {
+		t.Fatalf("一次传完：%v %+v", err, e)
+	}
+	// 同名不覆盖，自动改名
+	e, _, err = put("", "a.bin", "u2", "x", 0, true, false)
+	if err != nil || e.Path != "a (1).bin" {
+		t.Fatalf("同名应自动改名：%v %+v", err, e)
+	}
+	// overwrite=1 才覆盖
+	e, _, err = put("", "a (1).bin", "u3", "yy", 0, true, true)
+	if err != nil || e.Path != "a (1).bin" || e.Size != 2 {
+		t.Fatalf("覆盖：%v %+v", err, e)
+	}
+
+	// 分片：先传前 4 个字节
+	_, size, err := put("", "b.bin", "u4", "0123", 0, false, false)
+	if err != nil || size != 4 {
+		t.Fatalf("第一片：%v %d", err, size)
+	}
+	got, err := s.UploadStatus("", "b.bin", "u4")
+	if err != nil || got != 4 {
+		t.Fatalf("查询进度：%v %d", err, got)
+	}
+	// 位置对不上
+	_, _, err = put("", "b.bin", "u4", "x", 3, false, false)
+	wantErr(t, err, CodeConflict)
+	// 续传剩下的并结束
+	e, _, err = put("", "b.bin", "u4", "456789", 4, true, false)
+	if err != nil || e.Size != 10 {
+		t.Fatalf("续传完成：%v %+v", err, e)
+	}
+	c, _ := os.ReadFile(filepath.Join(s.root, "b.bin"))
+	if string(c) != "0123456789" {
+		t.Fatalf("续传后内容不对：%q", c)
+	}
+	// 没有 uid 的上传和有 uid 的互不干扰
+	_, _, err = put("", "b.bin", "", "abc", 0, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.UploadStatus("", "b.bin", "u4"); got != 0 {
+		t.Fatalf("传完以后临时文件应消失：%d", got)
+	}
+
+	// 换了 uid 就不会接上旧的半截数据
+	put("", "c.bin", "old", "0123456789", 0, false, false)
+	if n, _ := s.UploadStatus("", "c.bin", "new"); n != 0 {
+		t.Fatalf("新的上传标识应从 0 开始：%d", n)
+	}
+	if err := s.AbortUpload("", "c.bin", "old"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.UploadStatus("", "c.bin", "old"); n != 0 {
+		t.Fatalf("取消后临时文件应删除：%d", n)
+	}
+
+	// 带子路径的名字：整个文件夹上传
+	e, _, err = put("", "子目录/更深/d.txt", "", "d", 0, true, false)
+	if err != nil || e.Path != "子目录/更深/d.txt" {
+		t.Fatalf("带子路径：%v %+v", err, e)
+	}
+	// 保留手机上的修改时间
+	m := time.Date(2021, 5, 6, 7, 8, 9, 0, time.UTC)
+	_, _, err = s.Upload("", "e.txt", "", strings.NewReader("e"), 0, true, false, &m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, info, _ := s.Stat("e.txt")
+	if info.ModTime().UTC() != m {
+		t.Fatalf("修改时间应为 %v，实际 %v", m, info.ModTime().UTC())
+	}
+
+	// 出错的情况
+	_, _, err = put("", "../x", "", "x", 0, true, false)
+	wantErr(t, err, CodeInvalid)
+	_, _, err = put("nope", "x", "", "x", 0, true, false)
+	wantErr(t, err, CodeNotFound)
+	_, _, err = put("", "d", "bad uid!", "x", 0, true, false)
+	wantErr(t, err, CodeBadRequest)
+	_, _, err = put("", "d", "", "x", -1, true, false)
+	wantErr(t, err, CodeBadRequest)
+	s.Mkdir("", "isdir")
+	_, _, err = put("", "isdir", "", "x", 0, true, false)
+	wantErr(t, err, CodeExists)
+}
+
+func TestSymlinkCannotEscape(t *testing.T) {
+	s := newTestStore(t)
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "secret.txt"), "top secret")
+	if err := os.Symlink(outside, filepath.Join(s.root, "link")); err != nil {
+		t.Skipf("这台机器上建不了符号链接：%v", err)
+	}
+	// 指向共享目录外面的符号链接：读不到外面的文件
+	_, _, err := s.Stat("link/secret.txt")
+	wantErr(t, err, CodeInvalid)
+	if _, err := s.Open("link"); err == nil {
+		t.Fatal("不该打开指向外面的符号链接")
+	} else {
+		wantErr(t, err, CodeInvalid)
+	}
+	// 指向共享目录里面的符号链接照常可用
+	if err := os.Symlink(filepath.Join(s.root, "real"), filepath.Join(s.root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Mkdir("", "real"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(s.root, "real", "f.txt"), "ok")
+	f, err := s.Open("alias/f.txt")
+	if err != nil {
+		t.Fatalf("指向目录里面的符号链接应该可用：%v", err)
+	}
+	f.Close()
+}
+
+func TestNewRejectsNestedTrash(t *testing.T) {
+	base := t.TempDir()
+	if _, err := New(base, filepath.Join(base, "trash")); err == nil {
+		t.Fatal("回收站在共享目录里面应该报错")
+	}
+}
+
+func TestUniqueName(t *testing.T) {
+	dir := t.TempDir()
+	if got := uniqueName(dir, "a.txt"); filepath.Base(got) != "a.txt" {
+		t.Fatalf("%s", got)
+	}
+	writeFile(t, filepath.Join(dir, "a.txt"), "x")
+	writeFile(t, filepath.Join(dir, "a (1).txt"), "x")
+	if got := uniqueName(dir, "a.txt"); filepath.Base(got) != "a (2).txt" {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestCopyFileRefusesToOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "a"), "aaa")
+	writeFile(t, filepath.Join(dir, "b"), "bb")
+	wantErr(t, copyFile(filepath.Join(dir, "a"), filepath.Join(dir, "b"), 0o664), CodeExists)
+}
+
+func TestTreeSizeAndWalk(t *testing.T) {
+	s := newTestStore(t)
+	writeFile(t, filepath.Join(s.root, "d", "a.txt"), "123")
+	writeFile(t, filepath.Join(s.root, "d", "b.txt"), "12345")
+	if got := treeSize(filepath.Join(s.root, "d")); got != 8 {
+		t.Fatalf("treeSize = %d", got)
+	}
+	var seen []string
+	err := s.Walk("d", func(abs string, info os.FileInfo) error {
+		seen = append(seen, info.Name())
+		return nil
+	})
+	if err != nil || join(seen...) != "a.txt|b.txt" {
+		t.Fatalf("Walk：%v %v", err, seen)
+	}
+	seen = nil
+	err = s.Walk("d/a.txt", func(abs string, info os.FileInfo) error {
+		seen = append(seen, info.Name())
+		return nil
+	})
+	if err != nil || join(seen...) != "a.txt" {
+		t.Fatalf("Walk 单个文件：%v %v", err, seen)
+	}
+	wantErr(t, s.Walk("missing", func(string, os.FileInfo) error { return nil }), CodeNotFound)
+}
