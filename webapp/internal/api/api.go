@@ -34,6 +34,9 @@ func init() {
 }
 
 // Routes 返回全部接口。除了健康检查和登录，其余都要有有效的会话。
+//
+// 这里没有“最近”和“回收站”的接口：出于隐私，这两个功能整个去掉了（见 doc/plans/records/20261221_lubancat1n_webapp_remove_recent_trash.md）。
+// 不设密码时接口谁都能调，只藏页面不删接口的话，直接访问地址照样能列出文件名。
 func (a *API) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
@@ -42,7 +45,6 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/me", a.me)
 	mux.HandleFunc("GET /api/fs/list", a.list)
 	mux.HandleFunc("GET /api/fs/search", a.search)
-	mux.HandleFunc("GET /api/fs/recent", a.recent)
 	mux.HandleFunc("GET /api/fs/usage", a.usage)
 	mux.HandleFunc("GET /api/fs/meta", a.meta)
 	mux.HandleFunc("POST /api/fs/mkdir", a.mkdir)
@@ -50,10 +52,6 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/fs/move", a.move)
 	mux.HandleFunc("POST /api/fs/copy", a.copy)
 	mux.HandleFunc("POST /api/fs/delete", a.delete)
-	mux.HandleFunc("GET /api/trash/list", a.trashList)
-	mux.HandleFunc("POST /api/trash/restore", a.trashRestore)
-	mux.HandleFunc("POST /api/trash/delete", a.trashDelete)
-	mux.HandleFunc("POST /api/trash/empty", a.trashEmpty)
 	mux.HandleFunc("PUT /api/upload", a.upload)
 	mux.HandleFunc("DELETE /api/upload", a.uploadAbort)
 	mux.HandleFunc("GET /api/upload/status", a.uploadStatus)

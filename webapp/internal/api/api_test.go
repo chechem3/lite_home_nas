@@ -46,21 +46,12 @@ func newEnv(t *testing.T) *env {
 // newEnvWithHash 建一套接口；passwordHash 留空就是不设密码。
 func newEnvWithHash(t *testing.T, passwordHash string) *env {
 	t.Helper()
-	return newEnvWithTrash(t, passwordHash, false)
-}
-
-// newEnvWithTrash 和 newEnvWithHash 一样，另外指定回收站放在共享目录里面（板子上的摆法）还是外面。
-func newEnvWithTrash(t *testing.T, passwordHash string, trashInside bool) *env {
-	t.Helper()
 	base := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(base, "share"), 0o775); err != nil {
+	share := filepath.Join(base, "share")
+	if err := os.MkdirAll(share, 0o775); err != nil {
 		t.Fatal(err)
 	}
-	trash := filepath.Join(base, "trash")
-	if trashInside {
-		trash = filepath.Join(base, "share", ".trash")
-	}
-	st, err := fsx.New(filepath.Join(base, "share"), trash)
+	st, err := fsx.New(share)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +66,7 @@ func newEnvWithTrash(t *testing.T, passwordHash string, trashInside bool) *env {
 	srv := httptest.NewServer(New(st, svc, th, "test-1").Routes())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
-	return &env{t: t, srv: srv, client: &http.Client{Jar: jar}, root: filepath.Join(base, "share")}
+	return &env{t: t, srv: srv, client: &http.Client{Jar: jar}, root: share}
 }
 
 type resp struct {
@@ -187,7 +178,7 @@ func TestAPIFlow(t *testing.T) {
 	// 没登录：受保护的接口一律 401
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/api/me"}, {"GET", "/api/fs/list?path="}, {"GET", "/api/fs/usage"},
-		{"GET", "/api/raw?path=x"}, {"GET", "/api/trash/list"}, {"POST", "/api/fs/delete"},
+		{"GET", "/api/raw?path=x"}, {"GET", "/api/fs/search?q=x"}, {"POST", "/api/fs/delete"},
 		{"PUT", "/api/upload?path=&name=x&done=1"},
 	} {
 		e.wantStatus(e.do(c.method, c.path, nil, nil), 401, "没登录访问 "+c.path)
@@ -307,7 +298,7 @@ func TestAPIFlow(t *testing.T) {
 	e.wantStatus(e.do("GET", "/api/fs/meta?"+query("path", "note.txt"), nil, nil), 200, "复制出来的文件应存在")
 	e.wantStatus(e.do("GET", "/api/fs/meta?"+query("path", "照片/2026/note.txt"), nil, nil), 200, "复制不该删掉原来的")
 
-	// 搜索、最近
+	// 搜索
 	_, m = e.json("GET", "/api/fs/search?"+query("q", "NOTE", "limit", "50"), nil)
 	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"note.txt", "照片/2026/note.txt"}) {
 		t.Fatalf("搜索应不分大小写并包含子目录：%v", got)
@@ -321,20 +312,6 @@ func TestAPIFlow(t *testing.T) {
 		t.Fatalf("limit=1 时应只返回 1 条并说明没搜完：%v", m)
 	}
 	e.wantStatus(e.do("GET", "/api/fs/search?q=%20%20", nil, nil), 400, "关键字是空白")
-	_, m = e.json("GET", "/api/fs/recent?"+query("limit", "3"), nil)
-	// 改名、移动、复制都不改修改时间，所以最近改动过的排在最前面
-	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"page.html", "照片/2026/a (1).bin", "照片/2026/a.bin"}) {
-		t.Fatalf("最近文件（limit 3）：%v", got)
-	}
-	if m["complete"] != true {
-		t.Fatalf("文件不多时应全看完并报告 complete：%v", m["complete"])
-	}
-	_, m = e.json("GET", "/api/fs/recent", nil)
-	recent := pathsOf(entriesOf(m))
-	// note.txt 的两个副本是从带着 2023 年修改时间的文件改名、复制来的，应排在最后
-	if len(recent) != 5 || !strings.HasSuffix(recent[len(recent)-1], "note.txt") {
-		t.Fatalf("最近文件应有 5 个，旧文件排在最后：%v", recent)
-	}
 
 	// 缩略图用的图片
 	img := image.NewRGBA(image.Rect(0, 0, 64, 32))
@@ -403,32 +380,15 @@ func TestAPIFlow(t *testing.T) {
 	}
 	e.wantStatus(e.do("GET", "/api/text?"+query("path", "bin.dat"), nil, nil), 415, "二进制文件不能当文本预览")
 
-	// 回收站
-	status, m = e.json("POST", "/api/fs/delete", map[string]any{"paths": []string{"note.txt", "page.html"}})
-	ids, _ := m["ids"].([]any)
-	if status != 200 || len(ids) != 2 {
-		t.Fatalf("删除到回收站：%d %v", status, m)
+	// 删除：没有回收站，直接删掉，回 204
+	e.wantStatus(e.do("POST", "/api/fs/delete", mustJSON(t, map[string]any{"paths": []string{"note.txt", "page.html"}}), nil), 204, "删除")
+	e.wantStatus(e.do("GET", "/api/fs/meta?"+query("path", "note.txt"), nil, nil), 404, "删除后文件应该没有了")
+	if _, err := os.Stat(filepath.Join(e.root, "note.txt")); err == nil {
+		t.Fatal("删除后共享目录里不应该还有这个文件")
 	}
-	e.wantStatus(e.do("GET", "/api/fs/meta?"+query("path", "note.txt"), nil, nil), 404, "删除后不应再出现在共享目录")
-	_, m = e.json("GET", "/api/trash/list", nil)
-	list := entriesOf(m)
-	if len(list) != 2 || list[0]["path"] != "page.html" || list[1]["path"] != "note.txt" || list[1]["name"] != "note.txt" {
-		t.Fatalf("回收站列表：%v", m)
-	}
-	id0, id1 := ids[0].(string), ids[1].(string)
-	_, m = e.json("POST", "/api/trash/restore", map[string]any{"ids": []string{id0}})
-	if got, _ := m["paths"].([]any); len(got) != 1 || got[0] != "note.txt" {
-		t.Fatalf("恢复：%v", m)
-	}
-	e.wantStatus(e.do("GET", "/api/fs/meta?"+query("path", "note.txt"), nil, nil), 200, "恢复后文件应回来")
-	e.wantStatus(e.do("POST", "/api/trash/delete", mustJSON(t, map[string]any{"ids": []string{id1}}), nil), 204, "彻底删除")
-	_, m = e.json("GET", "/api/trash/list", nil)
-	if len(entriesOf(m)) != 0 {
-		t.Fatalf("彻底删除后回收站应为空：%v", m)
-	}
-	e.wantStatus(e.do("POST", "/api/trash/restore", mustJSON(t, map[string]any{"ids": []string{"1-deadbeef"}}), nil), 404, "恢复不存在的条目")
-	e.wantStatus(e.do("POST", "/api/trash/empty", nil, nil), 204, "清空回收站")
 	e.wantStatus(e.do("POST", "/api/fs/delete", mustJSON(t, map[string]any{"paths": []string{".."}}), nil), 400, "删除带 .. 的路径")
+	e.wantStatus(e.do("POST", "/api/fs/delete", mustJSON(t, map[string]any{"paths": []string{""}}), nil), 400, "删除共享目录本身")
+	e.wantStatus(e.do("POST", "/api/fs/delete", mustJSON(t, map[string]any{"paths": []string{}}), nil), 400, "没有选中任何条目")
 
 	// 越界的路径一律拒绝，不返回任何文件内容
 	for _, p := range []string{"../../etc", "/etc/passwd", "..", "a/../..", "../", "照片/../../etc/passwd"} {
@@ -491,7 +451,7 @@ func TestAPINoPassword(t *testing.T) {
 		t.Fatalf("设了密码时 /api/me 的 password 应为 true：%v", me)
 	}
 
-	for _, path := range []string{"/api/fs/list?path=", "/api/trash/list", "/api/me", "/api/fs/usage"} {
+	for _, path := range []string{"/api/fs/list?path=", "/api/fs/search?q=x", "/api/me", "/api/fs/usage"} {
 		e.wantStatus(e.do("GET", path, nil, nil), 200, "不设密码时不登录也能访问 "+path)
 	}
 	_, me = e.json("GET", "/api/me", nil)
@@ -506,12 +466,11 @@ func TestAPINoPassword(t *testing.T) {
 	}
 }
 
-// TestAPITrashInsideRoot 回收站放在共享目录里面（板子上的摆法）：回收站自己的接口照常，
-// 但文件的接口看不到它，也访问不到里面的东西，打包根目录也不带上它。
-func TestAPITrashInsideRoot(t *testing.T) {
-	e := newEnvWithTrash(t, "", true)
+// TestAPIRemovedEndpoints “最近”和“回收站”出于隐私去掉了。接口也不能留着：不设密码时谁都能直接访问地址。
+// 这几个地址一律 404，正文里不带任何文件名；设了密码、登录以后也一样没有。
+func TestAPIRemovedEndpoints(t *testing.T) {
+	e := newEnvWithHash(t, "")
 	e.client.Jar = nil
-
 	upload := func(name, content string) {
 		e.t.Helper()
 		status, m := e.json("PUT", "/api/upload?"+query("path", "", "name", name, "done", "1"), []byte(content))
@@ -519,51 +478,52 @@ func TestAPITrashInsideRoot(t *testing.T) {
 			e.t.Fatalf("上传 %s：%d %v", name, status, m)
 		}
 	}
-	upload("keep.txt", "keep")
-	upload("gone.txt", "top secret")
-	e.wantStatus(e.do("PUT", "/api/upload?"+query("path", "", "name", ".trash/stolen.txt", "done", "1"), []byte("nope"), nil), 400, "往回收站里上传")
+	upload("secret-plan.txt", "top secret")
 
-	status, m := e.json("POST", "/api/fs/delete", map[string]any{"paths": []string{"gone.txt"}})
-	ids, _ := m["ids"].([]any)
-	if status != 200 || len(ids) != 1 {
-		t.Fatalf("删除到回收站：%d %v", status, m)
-	}
-	id := ids[0].(string)
-
-	_, m = e.json("GET", "/api/fs/list?path=", nil)
-	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"keep.txt"}) {
-		t.Fatalf("根目录列表里不应该有回收站：%v", got)
-	}
-	for _, path := range []string{
-		"/api/fs/meta?path=.trash", "/api/fs/list?path=" + esc(".trash"),
-		"/api/raw?path=" + esc(".trash/"+id+"/item/gone.txt"), "/api/thumb?path=" + esc(".trash/"+id+"/item/gone.txt"),
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/fs/recent"}, {"GET", "/api/fs/recent?limit=5"},
+		{"GET", "/api/trash/list"}, {"POST", "/api/trash/restore"}, {"POST", "/api/trash/delete"}, {"POST", "/api/trash/empty"},
 	} {
-		e.wantStatus(e.do("GET", path, nil, nil), 400, "按路径访问回收站 "+path)
+		r := e.do(c.method, c.path, nil, nil)
+		e.wantStatus(r, 404, "去掉的接口 "+c.path)
+		if bytes.Contains(r.body, []byte("secret-plan")) {
+			e.t.Errorf("%s 竟然返回了文件名：%s", c.path, r.body)
+		}
 	}
-	e.wantStatus(e.do("POST", "/api/fs/delete", mustJSON(t, map[string]any{"paths": []string{".trash"}}), nil), 400, "删除回收站本身")
 
-	// 搜索、最近文件、打包根目录都不带上回收站里的文件
+	withPassword := newEnv(t)
+	withPassword.wantStatus(withPassword.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "登录")
+	for _, path := range []string{"/api/fs/recent", "/api/trash/list"} {
+		withPassword.wantStatus(withPassword.do("GET", path, nil, nil), 404, "登录以后访问 "+path)
+	}
+}
+
+// TestAPISystemFoldersHidden NTFS 格式的移动硬盘（Windows 格式）的根目录就是共享目录，上面有 Windows 留下的系统文件夹；
+// 以前回收站留下的 .trash 没清掉的话也还在。列表和搜索都不带上它们。
+func TestAPISystemFoldersHidden(t *testing.T) {
+	e := newEnvWithHash(t, "")
+	e.client.Jar = nil
+	for name, content := range map[string]string{
+		"$RECYCLE.BIN/old.txt":            "junk",
+		"System Volume Information/x.txt": "junk",
+		".trash/1-abcd0000/item/gone.txt": "deleted long ago",
+		"keep.txt":                        "keep",
+	} {
+		path := filepath.Join(e.root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o775); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o664); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, m := e.json("GET", "/api/fs/list?path=", nil)
+	if got := pathsOf(entriesOf(m)); !reflect.DeepEqual(got, []string{"keep.txt"}) {
+		t.Fatalf("根目录列表里不应该有系统文件夹：%v", got)
+	}
 	if _, m = e.json("GET", "/api/fs/search?"+query("q", "txt"), nil); !reflect.DeepEqual(pathsOf(entriesOf(m)), []string{"keep.txt"}) {
-		t.Fatalf("搜索结果里不应该有回收站里的文件：%v", m)
-	}
-	if _, m = e.json("GET", "/api/fs/recent", nil); !reflect.DeepEqual(pathsOf(entriesOf(m)), []string{"keep.txt"}) {
-		t.Fatalf("最近文件里不应该有回收站里的文件：%v", m)
-	}
-	r := e.do("GET", "/api/zip?"+query("paths[]", ".trash"), nil, nil)
-	e.wantStatus(r, 400, "打包回收站")
-	r = e.do("GET", "/api/zip?"+query("paths[]", "keep.txt"), nil, nil)
-	e.wantStatus(r, 200, "打包普通文件")
-
-	// 回收站自己的接口照常：能看到删掉的文件，能恢复
-	_, m = e.json("GET", "/api/trash/list", nil)
-	if list := entriesOf(m); len(list) != 1 || list[0]["path"] != "gone.txt" {
-		t.Fatalf("回收站列表：%v", m)
-	}
-	e.wantStatus(e.do("POST", "/api/trash/restore", mustJSON(t, map[string]any{"ids": []string{id}}), nil), 200, "恢复")
-	r = e.do("GET", "/api/raw?path="+esc("gone.txt"), nil, nil)
-	e.wantStatus(r, 200, "恢复后文件回来了")
-	if string(r.body) != "top secret" {
-		t.Fatalf("恢复后的内容不对：%q", r.body)
+		t.Fatalf("搜索结果里不应该有系统文件夹里的文件：%v", m)
 	}
 }
 

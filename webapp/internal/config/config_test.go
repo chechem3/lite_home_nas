@@ -31,7 +31,7 @@ func TestLoad(t *testing.T) {
 	dir := t.TempDir()
 	// 这里故意用相对路径：应该按配置文件所在目录补全
 	path := write(t, dir, `{
-		"root": "share", "trash": "trash", "data_dir": "data",
+		"root": "share", "data_dir": "data",
 		"http_addr": ":80", "https_addr": ":443", "cert_file": "c.pem", "key_file": "k.pem",
 		"username": "cat", "password_hash": "pbkdf2-sha256$1$a$b"
 	}`)
@@ -42,7 +42,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, got := range map[string]string{
-		"root": cfg.Root, "trash": cfg.Trash, "data_dir": cfg.DataDir,
+		"root": cfg.Root, "data_dir": cfg.DataDir,
 		"cert_file": cfg.CertFile, "key_file": cfg.KeyFile,
 	} {
 		if !strings.HasPrefix(got, dir) {
@@ -58,7 +58,7 @@ func TestLoadRejects(t *testing.T) {
 	dir := t.TempDir()
 	share := shareDir(t, dir)
 	quote := func(s string) string { return `"` + s + `"` }
-	good := `"root": ` + quote(share) + `, "trash": "trash", "data_dir": "data", "http_addr": ":80",
+	good := `"root": ` + quote(share) + `, "data_dir": "data", "http_addr": ":80",
 		"username": "cat", "password_hash": "pbkdf2-sha256$1$a$b"`
 	cases := map[string]string{
 		"不是 JSON":      `{not json`,
@@ -88,13 +88,29 @@ func TestLoadAllowsNoPassword(t *testing.T) {
 		"不写这一项": ``,
 		"写成空串":  `, "password_hash": ""`,
 	} {
-		body := `{"root": ` + `"` + share + `", "trash": "trash", "data_dir": "data", "http_addr": ":80", "username": "cat"` + field + `}`
+		body := `{"root": ` + `"` + share + `", "data_dir": "data", "http_addr": ":80", "username": "cat"` + field + `}`
 		cfg, err := Load(write(t, dir, body))
 		if err != nil {
 			t.Fatalf("%s：应该能读进来，实际 %v", name, err)
 		}
 		if cfg.PasswordHash != "" {
 			t.Fatalf("%s：密码哈希应为空，实际 %q", name, cfg.PasswordHash)
+		}
+	}
+}
+
+// TestLoadIgnoresOldTrash 旧版本的配置里有回收站目录（trash）。现在没有回收站了：这一项不再必填，
+// 旧配置文件原样放着也能读进来，这一项被忽略，也不要求那个目录存在。
+func TestLoadIgnoresOldTrash(t *testing.T) {
+	dir := t.TempDir()
+	share := shareDir(t, dir)
+	for name, trash := range map[string]string{
+		"旧配置里的回收站目录": `, "trash": "` + filepath.ToSlash(filepath.Join(dir, "no-such-trash")) + `"`,
+		"没有这一项的新配置":  ``,
+	} {
+		body := `{"root": "` + share + `", "data_dir": "data", "http_addr": ":80", "username": "cat"` + trash + `}`
+		if _, err := Load(write(t, dir, body)); err != nil {
+			t.Errorf("%s：应该能读进来，实际 %v", name, err)
 		}
 	}
 }

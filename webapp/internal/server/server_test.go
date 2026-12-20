@@ -82,7 +82,6 @@ func testConfig(t *testing.T) *config.Config {
 	cert, key := writeSelfSigned(t, base)
 	return &config.Config{
 		Root:         share,
-		Trash:        filepath.Join(base, "trash"),
 		DataDir:      filepath.Join(base, "data"),
 		HTTPAddr:     freePort(t),
 		HTTPSAddr:    freePort(t),

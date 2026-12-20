@@ -11,9 +11,9 @@ import (
 )
 
 // Config 对应 /etc/nasweb/config.json。
+// 旧版本的配置里还有一项 trash（回收站目录）：现在没有回收站了，这一项读进来就被忽略，写不写都不影响。
 type Config struct {
 	Root         string `json:"root"`          // 共享目录
-	Trash        string `json:"trash"`         // 回收站目录，和共享目录在同一个分区
 	DataDir      string `json:"data_dir"`      // 缩略图缓存和会话记录
 	HTTPAddr     string `json:"http_addr"`     // HTTP 监听地址，如 ":80"；为空就不开
 	HTTPSAddr    string `json:"https_addr"`    // HTTPS 监听地址，如 ":443"；为空就不开
@@ -38,7 +38,7 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range []*string{&c.Root, &c.Trash, &c.DataDir, &c.CertFile, &c.KeyFile, &c.CAFile} {
+	for _, p := range []*string{&c.Root, &c.DataDir, &c.CertFile, &c.KeyFile, &c.CAFile} {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(base, *p)
 		}
@@ -54,7 +54,6 @@ func (c *Config) validate() error {
 	// password_hash 不在其中：它可以留空，留空就是不设密码
 	for _, f := range []struct{ name, val string }{
 		{"root", c.Root},
-		{"trash", c.Trash},
 		{"data_dir", c.DataDir},
 		{"username", c.Username},
 	} {

@@ -35,7 +35,7 @@ func New(cfg *config.Config, version string) (*Server, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("建数据目录 %s：%w", cfg.DataDir, err)
 	}
-	st, err := fsx.New(cfg.Root, cfg.Trash)
+	st, err := fsx.New(cfg.Root)
 	if err != nil {
 		return nil, err
 	}

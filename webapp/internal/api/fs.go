@@ -11,7 +11,6 @@ import (
 
 // searchTimeout 是一次搜索最多花的时间；到时间就返回已经找到的。
 const searchTimeout = 5 * time.Second
-const recentTimeout = 3 * time.Second
 
 // ---- 请求体 ----
 
@@ -27,10 +26,6 @@ type destBody struct {
 type nameBody struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
-}
-
-type idsBody struct {
-	IDs []string `json:"ids"`
 }
 
 func badRequest(message string) error {
@@ -58,16 +53,6 @@ func (a *API) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	entries, complete, err := a.st.Search(q.Get("q"), q.Get("path"), limit, searchTimeout)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "complete": complete})
-}
-
-func (a *API) recent(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	entries, complete, err := a.st.Recent(limit, recentTimeout)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -144,60 +129,15 @@ func (a *API) copy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// delete 直接删除（没有回收站，删掉就找不回来）。成功回 204。
+// 文件夹里的文件还有程序开着时会暂时删不掉：fsx 等一会儿再试，还不行回 409，带上原因。
 func (a *API) delete(w http.ResponseWriter, r *http.Request) {
 	var b pathsBody
 	if err := decodeJSON(w, r, &b); err != nil {
 		writeErr(w, err)
 		return
 	}
-	ids, err := a.st.Delete(b.Paths)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ids": ids})
-}
-
-// ---- 回收站 ----
-
-func (a *API) trashList(w http.ResponseWriter, _ *http.Request) {
-	entries, err := a.st.TrashList()
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
-}
-
-func (a *API) trashRestore(w http.ResponseWriter, r *http.Request) {
-	var b idsBody
-	if err := decodeJSON(w, r, &b); err != nil {
-		writeErr(w, err)
-		return
-	}
-	paths, err := a.st.Restore(b.IDs)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"paths": paths})
-}
-
-func (a *API) trashDelete(w http.ResponseWriter, r *http.Request) {
-	var b idsBody
-	if err := decodeJSON(w, r, &b); err != nil {
-		writeErr(w, err)
-		return
-	}
-	if err := a.st.TrashDelete(b.IDs); err != nil {
-		writeErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *API) trashEmpty(w http.ResponseWriter, _ *http.Request) {
-	if err := a.st.EmptyTrash(); err != nil {
+	if err := a.st.Delete(b.Paths); err != nil {
 		writeErr(w, err)
 		return
 	}

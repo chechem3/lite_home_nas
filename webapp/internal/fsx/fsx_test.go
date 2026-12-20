@@ -15,7 +15,7 @@ func newTestStore(t *testing.T) *Store {
 	if err := os.MkdirAll(filepath.Join(base, "share"), 0o775); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(filepath.Join(base, "share"), filepath.Join(base, "trash"))
+	s, err := New(filepath.Join(base, "share"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestListSortsAndHides(t *testing.T) {
 	writeFile(t, filepath.Join(s.root, "._A.txt"), "junk")
 	writeFile(t, filepath.Join(s.root, "Thumbs.db"), "x")
 	writeFile(t, filepath.Join(s.root, ".b.txt.u1.part"), "x")
-	// 回收站文件夹和 NTFS 盘上的系统文件夹也藏起来
+	// 以前回收站留下的 .trash 和 NTFS 盘上的系统文件夹也藏起来
 	for _, d := range []string{".trash", "$RECYCLE.BIN", "System Volume Information"} {
 		if err := os.Mkdir(filepath.Join(s.root, d), 0o775); err != nil {
 			t.Fatal(err)
@@ -200,85 +200,7 @@ func TestMkdirRenameMoveCopy(t *testing.T) {
 	}
 }
 
-func TestTrash(t *testing.T) {
-	s := newTestStore(t)
-	writeFile(t, filepath.Join(s.root, "one.txt"), "1")
-	writeFile(t, filepath.Join(s.root, "dir", "two.txt"), "22")
-	writeFile(t, filepath.Join(s.root, ".one.txt.u9.part"), "half")
-
-	ids, err := s.Delete([]string{"one.txt", "dir", "dir"})
-	if err != nil || len(ids) != 2 {
-		t.Fatalf("删除：%v %v", err, ids)
-	}
-	if _, _, err := s.Stat("one.txt"); err == nil {
-		t.Fatal("删除后文件还在共享目录里")
-	}
-	_, err = s.Delete([]string{".."})
-	wantErr(t, err, CodeInvalid)
-	_, err = s.Delete([]string{""})
-	wantErr(t, err, CodeInvalid)
-
-	list, err := s.TrashList()
-	if err != nil || len(list) != 2 {
-		t.Fatalf("回收站列表：%v %+v", err, list)
-	}
-	if list[0].Path != "dir" || !list[0].IsDir || list[0].Size != 2 || list[0].Name != "dir" {
-		t.Fatalf("回收站条目不对：%+v", list[0])
-	}
-	if list[1].Path != "one.txt" || list[1].Size != 1 {
-		t.Fatalf("回收站条目不对：%+v", list[1])
-	}
-
-	paths, err := s.Restore([]string{ids[0]})
-	if err != nil || len(paths) != 1 || paths[0] != "one.txt" {
-		t.Fatalf("恢复：%v %v", err, paths)
-	}
-	if c, err := os.ReadFile(filepath.Join(s.root, "one.txt")); err != nil || string(c) != "1" {
-		t.Fatalf("恢复后内容不对：%v %q", err, c)
-	}
-	if list, _ := s.TrashList(); len(list) != 1 {
-		t.Fatalf("恢复后回收站应剩 1 项：%+v", list)
-	}
-	_, err = s.Restore([]string{"1-deadbeef"})
-	wantErr(t, err, CodeNotFound)
-	_, err = s.Restore([]string{"../x"})
-	wantErr(t, err, CodeNotFound)
-
-	// 原位置被占用：恢复成 "名字 (1)"
-	ids2, err := s.Delete([]string{"one.txt"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(s.root, "one.txt"), "new")
-	if paths, err := s.Restore(ids2); err != nil || paths[0] != "one (1).txt" {
-		t.Fatalf("原位置被占时应恢复成 one (1).txt：%v %v", err, paths)
-	}
-
-	if err := s.TrashDelete([]string{ids[1]}); err != nil {
-		t.Fatal(err)
-	}
-	if list, _ := s.TrashList(); len(list) != 0 {
-		t.Fatalf("彻底删除后回收站应为空：%+v", list)
-	}
-	// 上传到一半的临时文件不会被当成回收站条目或共享目录里的文件
-	entries, _ := s.List("", "name", "asc")
-	if got := join(names(entries)...); got != "one (1).txt|one.txt" {
-		t.Fatalf("临时文件不该出现在列表里：%s", got)
-	}
-
-	writeFile(t, filepath.Join(s.root, "three.txt"), "3")
-	if _, err := s.Delete([]string{"three.txt"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.EmptyTrash(); err != nil {
-		t.Fatal(err)
-	}
-	if list, _ := s.TrashList(); len(list) != 0 {
-		t.Fatalf("清空后回收站应为空：%+v", list)
-	}
-}
-
-func TestSearchAndRecent(t *testing.T) {
+func TestSearch(t *testing.T) {
 	s := newTestStore(t)
 	writeFile(t, filepath.Join(s.root, "照片", "IMG_0001.jpg"), "a")
 	writeFile(t, filepath.Join(s.root, "照片", "2026", "img_0002.jpg"), "bb")
@@ -310,51 +232,6 @@ func TestSearchAndRecent(t *testing.T) {
 	}
 	_, _, err = s.Search("  ", "", 0, time.Second)
 	wantErr(t, err, CodeBadRequest)
-
-	recent, complete, err := s.Recent(10, time.Second)
-	if err != nil || !complete || len(recent) != 3 || recent[0].Path != "照片/2026/img_0002.jpg" || recent[2].Path != "照片/IMG_0001.jpg" {
-		t.Fatalf("最近文件应从新到旧：%v %v %+v", err, complete, recent)
-	}
-	if recent, _, _ := s.Recent(2, time.Second); len(recent) != 2 {
-		t.Fatalf("limit=2 应只返回 2 条：%+v", recent)
-	}
-}
-
-// TestRecentTimeLimit 最近文件不是全盘都看：时间不够时按文件夹的修改时间从新到旧看，看完的只有排在前面的一部分，
-// 并说明没看完。
-func TestRecentTimeLimit(t *testing.T) {
-	s := newTestStore(t)
-	writeFile(t, filepath.Join(s.root, "a-old", "f.txt"), "1")
-	writeFile(t, filepath.Join(s.root, "b-new", "g.txt"), "2")
-	day := func(n int) time.Time { return time.Date(2020, 1, n, 0, 0, 0, 0, time.Local) }
-	// 文件夹的修改时间和里面文件的修改时间故意错开：按文件夹的修改时间决定先看谁
-	for path, m := range map[string]time.Time{
-		"a-old":       day(1),
-		"a-old/f.txt": day(30), // a-old 里的文件更新
-		"b-new":       day(20),
-		"b-new/g.txt": day(2),
-	} {
-		if err := os.Chtimes(filepath.Join(s.root, filepath.FromSlash(path)), m, m); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// 时间只够看完共享目录和排在最前面的那一个文件夹
-	calls := 0
-	s.now = func() time.Time {
-		calls++
-		if calls > 3 {
-			return time.Now().Add(time.Hour)
-		}
-		return time.Now()
-	}
-	recent, complete, err := s.Recent(10, time.Second)
-	if err != nil || complete {
-		t.Fatalf("时间到了还没看完，应该说明没看完：%v %v", err, complete)
-	}
-	// b-new 的修改时间比 a-old 新，所以先看它；里面的文件虽然更旧，也在结果里
-	if len(recent) != 1 || recent[0].Path != "b-new/g.txt" {
-		t.Fatalf("应先看修改时间更新的文件夹：%+v", recent)
-	}
 }
 
 func TestUpload(t *testing.T) {
@@ -479,169 +356,6 @@ func TestSymlinkCannotEscape(t *testing.T) {
 		t.Fatalf("指向目录里面的符号链接应该可用：%v", err)
 	}
 	f.Close()
-}
-
-func TestNewTrashLocation(t *testing.T) {
-	base := t.TempDir()
-	root := filepath.Join(base, "share")
-	if err := os.MkdirAll(root, 0o775); err != nil {
-		t.Fatal(err)
-	}
-	// 回收站放在共享目录外面
-	s, err := New(root, filepath.Join(base, "trash"))
-	if err != nil || s.trashName != "" {
-		t.Fatalf("回收站放在外面应该可以：%v %+v", err, s)
-	}
-	// 回收站直接放在共享目录下面一层：可以，记下它的名字
-	s, err = New(root, filepath.Join(root, ".trash"))
-	if err != nil || s.trashName != ".trash" {
-		t.Fatalf("回收站直接放在共享目录里面应该可以：%v %+v", err, s)
-	}
-	if info, err := os.Stat(s.trash); err != nil || !info.IsDir() {
-		t.Fatalf("回收站目录应该已经建好：%v", err)
-	}
-	// 其余几种互相包含的摆法都不行
-	for name, trash := range map[string]string{
-		"就是共享目录本身":   root,
-		"在共享目录里藏得更深": filepath.Join(root, "a", "trash"),
-		"把共享目录装在里面":  base,
-	} {
-		if _, err := New(root, trash); err == nil {
-			t.Errorf("%s：应该报错", name)
-		}
-	}
-}
-
-// TestTrashInsideRoot 回收站就放在共享目录里面。板子上用的是这种摆法：硬盘的根目录是共享目录，
-// 回收站是它下面的 .trash。删除、恢复照常；但回收站和里面的东西不能当普通文件看到或访问，
-// 搜索、最近文件、打包都不带上它。系统文件夹（$RECYCLE.BIN 这些）也一样不带。
-func TestTrashInsideRoot(t *testing.T) {
-	base := t.TempDir()
-	root := filepath.Join(base, "share")
-	if err := os.MkdirAll(root, 0o775); err != nil {
-		t.Fatal(err)
-	}
-	s, err := New(root, filepath.Join(root, ".trash"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(root, "a.txt"), "aaa")
-	writeFile(t, filepath.Join(root, "d", "b.txt"), "bbb")
-	writeFile(t, filepath.Join(root, "$RECYCLE.BIN", "old.txt"), "junk")
-	writeFile(t, filepath.Join(root, "keep.txt"), "kkk")
-
-	ids, err := s.Delete([]string{"a.txt", "d"})
-	if err != nil || len(ids) != 2 {
-		t.Fatalf("删除：%v %v", err, ids)
-	}
-	fileID, dirID := ids[0], ids[1]
-	if data, err := os.ReadFile(filepath.Join(s.trash, fileID, "item")); err != nil || string(data) != "aaa" {
-		t.Fatalf("删掉的文件应该在回收站里：%v %q", err, data)
-	}
-	if data, err := os.ReadFile(filepath.Join(s.trash, dirID, "item", "b.txt")); err != nil || string(data) != "bbb" {
-		t.Fatalf("删掉的文件夹应该整个在回收站里：%v %q", err, data)
-	}
-	if list, err := s.TrashList(); err != nil || len(list) != 2 {
-		t.Fatalf("回收站列表：%v %v", err, list)
-	}
-
-	// 列目录看不到回收站，也看不到系统文件夹
-	entries, err := s.List("", "name", "asc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := join(names(entries)...); got != "keep.txt" {
-		t.Fatalf("根目录里不应该有回收站和系统文件夹：%s", got)
-	}
-	// 名字像回收站、但不是回收站的条目照常可用
-	if _, err := s.Mkdir("", ".trash-old"); err != nil {
-		t.Fatalf(".trash-old 是普通文件夹，应该能建：%v", err)
-	}
-	if _, err := s.Mkdir("", "d2/.trash"); err != nil {
-		t.Fatalf("子文件夹里的 .trash 也应该能建：%v", err)
-	}
-
-	// 按路径访问回收站和里面的东西都不行，换个大小写也不行
-	for _, p := range []string{".trash", ".TRASH", ".trash/" + fileID, ".trash/" + fileID + "/item"} {
-		_, _, err := s.Stat(p)
-		wantErr(t, err, CodeInvalid)
-	}
-	_, err = s.Open(".trash/" + fileID + "/item")
-	wantErr(t, err, CodeInvalid)
-	_, err = s.List(".trash", "name", "asc")
-	wantErr(t, err, CodeInvalid)
-	_, err = s.Mkdir("", ".trash/x")
-	wantErr(t, err, CodeInvalid)
-	_, err = s.Mkdir(".trash", "x")
-	wantErr(t, err, CodeInvalid)
-	_, err = s.Rename(".trash", "x")
-	wantErr(t, err, CodeInvalid)
-	wantErr(t, s.Move([]string{"keep.txt"}, ".trash"), CodeInvalid)
-	wantErr(t, s.Copy([]string{"keep.txt"}, ".trash"), CodeInvalid)
-	_, err = s.Delete([]string{".trash"})
-	wantErr(t, err, CodeInvalid)
-	_, _, err = s.Upload(".trash", "x.txt", "u1", strings.NewReader("x"), 0, true, false, nil)
-	wantErr(t, err, CodeInvalid)
-	// 上传的文件名可以带子目录：借它把文件放进回收站也不行
-	_, _, err = s.Upload("", ".trash/x.txt", "u2", strings.NewReader("x"), 0, true, false, nil)
-	wantErr(t, err, CodeInvalid)
-	_, err = s.UploadStatus(".trash", "x.txt", "u1")
-	wantErr(t, err, CodeInvalid)
-	wantErr(t, s.Walk(".trash", func(string, os.FileInfo) error { return nil }), CodeInvalid)
-	// 用符号链接绕进回收站也不行
-	if err := os.Symlink(s.trash, filepath.Join(root, "link")); err == nil {
-		_, err = s.Open("link/" + fileID + "/item")
-		wantErr(t, err, CodeInvalid)
-		_, err = s.Mkdir("", "link/x")
-		wantErr(t, err, CodeInvalid)
-	}
-
-	// 搜索、最近文件、遍历都跳过回收站和系统文件夹里的东西
-	found, _, err := s.Search("txt", "", 100, time.Second)
-	if err != nil || len(found) != 1 || found[0].Name != "keep.txt" {
-		t.Fatalf("搜索结果里不应该有回收站里的文件：%v %v", err, names(found))
-	}
-	recent, _, err := s.Recent(100, time.Second)
-	if err != nil || len(recent) != 1 || recent[0].Name != "keep.txt" {
-		t.Fatalf("最近文件里不应该有回收站里的文件：%v %v", err, names(recent))
-	}
-	var seen []string
-	err = s.Walk("", func(abs string, info os.FileInfo) error {
-		seen = append(seen, s.relPath(abs))
-		return nil
-	})
-	if err != nil || join(seen...) != "keep.txt" {
-		t.Fatalf("Walk 根目录：%v %v", err, seen)
-	}
-
-	// 恢复：回到原来的位置
-	restored, err := s.Restore([]string{fileID, dirID})
-	if err != nil || join(restored...) != "a.txt|d" {
-		t.Fatalf("恢复：%v %v", err, restored)
-	}
-	for path, want := range map[string]string{"a.txt": "aaa", "d/b.txt": "bbb"} {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
-		if err != nil || string(data) != want {
-			t.Fatalf("恢复后的 %s 不对：%v %q", path, err, data)
-		}
-	}
-	if list, err := s.TrashList(); err != nil || len(list) != 0 {
-		t.Fatalf("恢复以后回收站应该是空的：%v %v", err, list)
-	}
-
-	// 回收站条目记的原路径落在回收站里面（记录被改过）：不放回去
-	ids, err = s.Delete([]string{"keep.txt"})
-	if err != nil || len(ids) != 1 {
-		t.Fatalf("删除：%v %v", err, ids)
-	}
-	metaPath := filepath.Join(s.trash, ids[0], "meta.json")
-	data, err := os.ReadFile(metaPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, metaPath, strings.Replace(string(data), `"keep.txt"`, `".trash/keep.txt"`, 1))
-	_, err = s.Restore(ids)
-	wantErr(t, err, CodeInvalid)
 }
 
 func TestUniqueName(t *testing.T) {
