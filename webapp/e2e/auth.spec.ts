@@ -36,7 +36,8 @@ test.describe('登录与会话', () => {
     expect(new URL(page.url()).hash).toBe('#/files')
   })
 
-  test('刷新页面后不用重新登录（会话 Cookie 保持）', async ({ page }) => {
+  test('刷新页面后不用重新登录（会话 Cookie 保持）', async ({ page, api }) => {
+    const hasPassword = await passwordRequired(api)
     await page.goto('/')
     const loginForm = page.getByTestId('login-password')
     await expect(loginForm.or(page.getByTestId('nav-files')).first()).toBeVisible({ timeout: 20_000 })
@@ -49,7 +50,8 @@ test.describe('登录与会话', () => {
     await page.reload()
     await expect(page.getByTestId('nav-files')).toBeVisible()
     await expect(page.getByTestId('login-password')).toHaveCount(0)
-    expect(new URL(page.url()).hash).toBe('#/files')
+    // 设了密码：登录后被带到 #/files。没设密码：地址栏保持原样（不带 #），路由默认就是文件页
+    expect(new URL(page.url()).hash).toBe(hasPassword ? '#/files' : '')
   })
 
   test('没设密码：打开就是文件页，设置页没有“退出登录”', async ({ page, api }) => {
@@ -57,7 +59,8 @@ test.describe('登录与会话', () => {
     await page.goto('/')
     await expect(page.getByTestId('nav-files')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId('login-password')).toHaveCount(0)
-    expect(new URL(page.url()).hash).toBe('#/files')
+    // 没经过登录这一步，地址栏没有被改写
+    expect(new URL(page.url()).hash).toBe('')
     await page.getByTestId('nav-settings').click()
     await expect(page.getByTestId('settings-no-password')).toBeVisible()
     await expect(page.getByTestId('logout-btn')).toHaveCount(0)

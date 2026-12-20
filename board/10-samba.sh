@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# 板端：安装并配置 Samba 与 Avahi，把 /srv/nas/share 以共享名 share 共享给局域网。
+# 板端：安装并配置 Samba 与 Avahi，把共享目录以共享名 share 共享给局域网。
+# 共享目录默认是板载存储上的 /srv/nas/share；用了硬盘时是 /srv/nas/disk（apply.sh 经标准输入告诉本脚本）。
 # 可重复执行：已是目标状态时不做改动，最后报告“无需改动”。
 #
 # 用法：
-#   一般由电脑端的 board/apply.sh 调用，共享账号和密码经标准输入送入；
+#   一般由电脑端的 board/apply.sh 调用，共享账号、密码和共享目录经标准输入送入；
 #   也可在板子上手工运行：sudo -n bash 10-samba.sh（按提示输入密码）。
 set -euo pipefail
 
 share_name=share
 share_dir=/srv/nas/share
+share_on_disk=0     # 1 表示共享目录就是挂好的硬盘
 share_group=nas
 conf_dir=/etc/samba/smb.conf.d
 conf_file=$conf_dir/nas-share.conf
@@ -37,6 +39,8 @@ fi
 [ -n "${SMB_USER:-}" ] || die '没有提供共享账号（SMB_USER）。'
 [ -n "${SMB_PASSWORD:-}" ] || die '没有提供共享密码（SMB_PASSWORD）。'
 id "$SMB_USER" >/dev/null 2>&1 || die "板子上没有系统用户 $SMB_USER。"
+share_dir=${SHARE_DIR:-$share_dir}
+share_on_disk=${SHARE_ON_DISK:-$share_on_disk}
 
 # smbclient 从文件读账号和密码：密码不出现在命令行和进程列表里。临时文件在脚本结束时删除
 auth=$(mktemp)
@@ -54,6 +58,13 @@ login_ok() {
   return 1
 }
 
+# 确认硬盘真的挂上了：先访问一次（没挂的话这一下会触发按需挂载），再看这个路径最上面一层的文件系统。
+# 只用 mountpoint 判断不够：按需挂载的空壳（autofs）也算挂载点，盘不在时它照样在
+disk_ok() {
+  timeout 30 ls "$1" >/dev/null 2>&1 || true
+  [ "$(findmnt -n -o FSTYPE "$1" 2>/dev/null | tail -n 1)" = fuseblk ]
+}
+
 # ---- 1. 软件包 ----
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -qx 'install ok installed'; }
 missing=()
@@ -67,16 +78,21 @@ if ((${#missing[@]})); then
 fi
 
 # ---- 2. 用户组与共享目录 ----
-# 2775：目录里新建的文件自动归属 nas 组，同组可写。以后的网页应用用 nas 组读写同一个目录
+# 2775：目录里新建的文件自动归属 nas 组，同组可写。网页应用用 nas 组读写同一个目录
 getent group "$share_group" >/dev/null || { note "创建用户组 $share_group"; groupadd --system "$share_group"; }
-if [ ! -d "$share_dir" ] || [ "$(stat -c '%U:%G:%a' "$share_dir")" != "$SMB_USER:$share_group:2775" ]; then
-  note "建立共享目录 $share_dir（属主 $SMB_USER，属组 $share_group，权限 2775）"
-  install -d -o "$SMB_USER" -g "$share_group" -m 2775 "$share_dir"
+if [ "$share_on_disk" = 1 ]; then
+  # 共享目录就是挂好的硬盘。挂载点由 25-disk.sh 负责；NTFS 上没有属主和权限位可改，所以这里只检查
+  disk_ok "$share_dir" || die "硬盘没有挂载到 $share_dir：先执行 board/apply.sh disk。"
+else
+  if [ ! -d "$share_dir" ] || [ "$(stat -c '%U:%G:%a' "$share_dir")" != "$SMB_USER:$share_group:2775" ]; then
+    note "建立共享目录 $share_dir（属主 $SMB_USER，属组 $share_group，权限 2775）"
+    install -d -o "$SMB_USER" -g "$share_group" -m 2775 "$share_dir"
+  fi
 fi
 
 # ---- 3. 共享配置 ----
-# 模板里的 @@SMB_USER@@ 换成共享账号后装到板上；和现有内容一样就不动
-sed "s/@@SMB_USER@@/$SMB_USER/" "$here/files/nas-share.conf" > "$wanted"
+# 模板里的 @@SMB_USER@@ 和 @@SHARE_DIR@@ 换成实际值后装到板上；和现有内容一样就不动
+sed -e "s/@@SMB_USER@@/$SMB_USER/" -e "s|@@SHARE_DIR@@|$share_dir|" "$here/files/nas-share.conf" > "$wanted"
 install -d -m 755 "$conf_dir"
 if ! cmp -s "$wanted" "$conf_file"; then
   note "写入 $conf_file"
@@ -136,5 +152,5 @@ smbclient -L localhost -A "$auth" 2>/dev/null | grep -Eq "[[:space:]]$share_name
 if [ "$changed" = 0 ]; then
   echo '已是目标状态，无需改动。'
 else
-  echo "完成：共享 $share_name 已就绪。"
+  echo "完成：共享 $share_name 已就绪（目录 $share_dir）。"
 fi

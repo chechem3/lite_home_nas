@@ -16,6 +16,7 @@ cert_dir=$conf_dir/certs
 data_dir=/var/lib/nasweb
 share_dir=/srv/nas/share
 trash_dir=/srv/nas/.trash
+trash_on_disk=0    # 1 表示根目录是挂好的硬盘，回收站也在硬盘上
 run_user=nasweb
 share_group=nas
 http_addr=:80
@@ -41,14 +42,17 @@ command -v sha256sum >/dev/null || die '板上没有 sha256sum。'
 if [ -t 0 ]; then
   read -rp "登录账号名（只用于显示）[${WEB_USER:-cat}]: " answer
   WEB_USER=${answer:-${WEB_USER:-cat}}
-  read -rsp '登录密码: ' WEB_PASSWORD
+  read -rsp '登录密码（留空则不设密码）: ' WEB_PASSWORD
   echo
   read -rp '程序文件的 sha256（留空则不校验）: ' NASWEB_SHA256
 else
   . /dev/stdin
 fi
 [ -n "${WEB_USER:-}" ] || die '没有提供登录账号名（WEB_USER）。'
-[ -n "${WEB_PASSWORD:-}" ] || die '没有提供登录密码（WEB_PASSWORD）。'
+# WEB_PASSWORD 留空就是不设密码：打开页面就能用
+share_dir=${SHARE_DIR:-$share_dir}
+trash_dir=${TRASH_DIR:-$trash_dir}
+trash_on_disk=${TRASH_ON_DISK:-$trash_on_disk}
 [ -n "$upload" ] || die '没有给出程序文件的路径（第一个参数）。'
 [ -f "$upload" ] || die "找不到程序文件 $upload。"
 if [ -n "${NASWEB_SHA256:-}" ]; then
@@ -58,7 +62,18 @@ fi
 
 # Web 应用和文件共享读写同一个目录，所以要先部署过文件共享
 getent group "$share_group" >/dev/null || die "板上没有用户组 $share_group：请先部署文件共享（board/apply.sh samba）。"
-[ -d "$share_dir" ] || die "找不到共享目录 $share_dir：请先部署文件共享。"
+if [ "$trash_on_disk" = 1 ]; then
+  disk_ok "$share_dir" || die "硬盘没有挂载到 $share_dir：先执行 board/apply.sh disk。"
+else
+  [ -d "$share_dir" ] || die "找不到共享目录 $share_dir：请先部署文件共享。"
+fi
+
+# 确认硬盘真的挂上了：先访问一次（没挂的话这一下会触发按需挂载），再看这个路径最上面一层的文件系统。
+# 只用 mountpoint 判断不够：按需挂载的空壳（autofs）也算挂载点，盘不在时它照样在
+disk_ok() {
+  timeout 30 ls "$1" >/dev/null 2>&1 || true
+  [ "$(findmnt -n -o FSTYPE "$1" 2>/dev/null | tail -n 1)" = fuseblk ]
+}
 
 # ensure_dir 目录 属主 属组 权限：不存在或归属、权限不对时就建好或改对
 ensure_dir() {
@@ -76,8 +91,14 @@ fi
 ensure_dir "$data_dir" "$run_user" "$share_group" 700
 ensure_dir "$conf_dir" root root 755
 ensure_dir "$cert_dir" root "$share_group" 750
-# 2775：回收站里新建的东西自动归属 nas 组，同组可写
-ensure_dir "$trash_dir" "$run_user" "$share_group" 2775
+if [ "$trash_on_disk" = 1 ]; then
+  # 回收站在硬盘上，和文件在同一个分区（删除就是改名，不搬数据）。
+  # NTFS 上的属主和权限由挂载参数统一决定，建出来就行
+  [ -d "$trash_dir" ] || { note "建立回收站目录 $trash_dir"; mkdir -m 0775 "$trash_dir"; }
+else
+  # 2775：回收站里新建的东西自动归属 nas 组，同组可写
+  ensure_dir "$trash_dir" "$run_user" "$share_group" 2775
+fi
 
 # ---- 2. 程序 ----
 if ! cmp -s "$upload" "$bin"; then
@@ -150,13 +171,16 @@ trap 'rm -f "$want_conf"' EXIT
 # 密码没变就沿用配置里原来的哈希：哈希带随机盐，每次重算都不一样，
 # 沿用旧的，配置文件就不用重写，服务也不用重启
 password_hash=
-if [ -r "$conf_dir/config.json" ]; then
-  old_hash=$(sed -n 's/.*"password_hash": *"\([^"]*\)".*/\1/p' "$conf_dir/config.json")
-  if [ -n "$old_hash" ] && printf '%s\n' "$WEB_PASSWORD" | "$bin" verify "$old_hash"; then
-    password_hash=$old_hash
+if [ -n "$WEB_PASSWORD" ]; then
+  if [ -r "$conf_dir/config.json" ]; then
+    old_hash=$(sed -n 's/.*"password_hash": *"\([^"]*\)".*/\1/p' "$conf_dir/config.json")
+    if [ -n "$old_hash" ] && printf '%s\n' "$WEB_PASSWORD" | "$bin" verify "$old_hash"; then
+      password_hash=$old_hash
+    fi
   fi
+  [ -n "$password_hash" ] || password_hash=$(printf '%s\n' "$WEB_PASSWORD" | "$bin" hash)
 fi
-[ -n "$password_hash" ] || password_hash=$(printf '%s\n' "$WEB_PASSWORD" | "$bin" hash)
+# 不设密码时 password_hash 就是空串
 sed -e "s|@@ROOT@@|$share_dir|" -e "s|@@TRASH@@|$trash_dir|" -e "s|@@DATA_DIR@@|$data_dir|" \
     -e "s|@@HTTP_ADDR@@|$http_addr|" -e "s|@@HTTPS_ADDR@@|$https_addr|" \
     -e "s|@@CERT_FILE@@|$cert_dir/server.crt|" -e "s|@@KEY_FILE@@|$cert_dir/server.key|" \
@@ -202,6 +226,11 @@ done
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://localhost:$http_port/" 2>/dev/null || true)
 [ "$code" = 200 ] || die "自检失败：HTTP :$http_port 返回了 $code（journalctl -u $app 看原因）。"
 openssl verify -CAfile "$cert_dir/ca.crt" "$cert_dir/server.crt" >/dev/null 2>&1 || die '自检失败：服务器证书通不过 CA 的验证。'
+# 服务账号要能往根目录和回收站里写（硬盘上靠的是挂载参数）
+for d in "$share_dir" "$trash_dir"; do
+  sudo -u "$run_user" sh -c 'f=$1/.nasweb-write-test; echo test > "$f" && rm -f "$f"' _ "$d" \
+    || die "自检失败：$run_user 往 $d 写不进东西（看它的属主、属组和权限）。"
+done
 
 if [ "$changed" = 0 ]; then
   echo '已是目标状态，无需改动。'
@@ -209,4 +238,5 @@ else
   echo "完成：$app 已就绪（HTTP $http_addr，HTTPS $https_addr）。"
   echo "手机上要安装的 CA 证书：$cert_dir/ca.crt（应用里的“安装与证书”页面可以下载）。"
 fi
+echo "根目录：$share_dir（回收站 $trash_dir）；登录：$([ -n "$WEB_PASSWORD" ] && echo '需要密码' || echo '不设密码')"
 echo "服务器证书里的名字和地址：$want_san"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置）。
-# 共享目录 /srv/nas/share 和里面的文件、已安装的软件包、用户组 nas 都保留。
-# Web 应用的程序、配置、证书、运行账号和缩略图缓存也都保留，再部署时直接可用。
+# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置），
+# 最后移除硬盘挂载。硬盘上的数据、共享目录 /srv/nas/share 里的文件、已安装的软件包、
+# 用户组 nas 都保留。Web 应用的程序、配置、证书、运行账号和缩略图缓存也都保留，再部署时直接可用。
 # 网口限速（board/apply.sh net-100m）是这块板子网络的固定设置，不是网盘的一部分，回滚时不动它。
 #
 # 用法：由电脑端的 board/apply.sh uninstall 调用，或在板子上 sudo -n bash uninstall.sh。
@@ -56,6 +56,22 @@ if [ -f "$conf_file" ]; then
 fi
 if [ "$samba_was" = 1 ]; then
   rolled '文件共享已停止并取消开机自启，共享配置已移除'
+fi
+
+# 硬盘挂载（board/apply.sh disk 装的）：从 /etc/fstab 移除并卸载。放在服务停掉之后，否则卸不掉。
+# 硬盘上的数据不动
+disk_mount=/srv/nas/disk
+if [ -f /etc/fstab ] && grep -q '^# Added by lubancat-nas (board/25-disk.sh)' /etc/fstab; then
+  echo '==> 移除硬盘挂载'
+  systemctl stop "$(systemd-escape -p --suffix=automount "$disk_mount")" >/dev/null 2>&1 || true
+  if mountpoint -q "$disk_mount"; then
+    umount "$disk_mount" || die "卸载 $disk_mount 失败：还有程序在用它。处理后再执行一次。"
+  fi
+  sed -i '/^# Added by lubancat-nas (board\/25-disk.sh)/,+1d' /etc/fstab
+  systemctl daemon-reload
+  chattr -i "$disk_mount" 2>/dev/null || true
+  rmdir "$disk_mount" 2>/dev/null || true
+  rolled '硬盘挂载已移除（硬盘上的数据保留）'
 fi
 
 echo "已回滚：${rolled_back:-没有需要回滚的东西}。"

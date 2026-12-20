@@ -3,10 +3,11 @@
 #
 # 用法（在仓库的任何位置都可以执行）：
 #   board/apply.sh samba       部署文件共享（第一次会在板子上装 git、建好仓库副本）
+#   board/apply.sh disk        把 USB 硬盘挂载到 /srv/nas/disk（board.env 里填了 DISK_UUID 才能用）
 #   board/apply.sh webapp      部署 Web 应用（先运行 webapp/build.sh 编译出板子上用的程序）
 #   board/apply.sh net-100m    网口限速：让板子的网口只协商到 100Mbps（这块板子用千兆会丢包）
 #   board/apply.sh net-auto    取消网口限速，恢复千兆自适应
-#   board/apply.sh uninstall   回滚：先停用 Web 应用，再回滚文件共享
+#   board/apply.sh uninstall   回滚：先停用 Web 应用，再回滚文件共享和硬盘挂载
 #
 # 板子的地址和密码放在 board/board.env（不进 git），照 board.env.example 填写。
 # 只有已经提交的内容会被部署，没提交的改动不会上板。
@@ -19,19 +20,20 @@ script_args=
 
 case "$step" in
   samba) script_name=10-samba.sh ;;
+  disk) script_name=25-disk.sh ;;
   webapp) script_name=30-webapp.sh ;;
   net-100m) script_name=20-link.sh script_args=limit ;;
   net-auto) script_name=20-link.sh script_args=auto ;;
   uninstall) script_name=uninstall.sh ;;
   *)
-    echo '用法：board/apply.sh <samba|webapp|net-100m|net-auto|uninstall>' >&2
+    echo '用法：board/apply.sh <samba|disk|webapp|net-100m|net-auto|uninstall>' >&2
     exit 2
     ;;
 esac
 
 env_file=$root/board/board.env
 if [ ! -f "$env_file" ]; then
-  echo "缺少 $env_file：请照 board/board.env.example 填写。" >&2
+  echo "缺少 $env_file：请照 board.env.example 填写。" >&2
   exit 1
 fi
 # shellcheck source=board.env
@@ -39,10 +41,28 @@ fi
 : "${BOARD_HOST:?board.env 里缺少 BOARD_HOST}" "${BOARD_USER:?board.env 里缺少 BOARD_USER}"
 case "$step" in
   samba|webapp)
-    # Web 应用的登录密码沿用共享密码：家里只用记一套
     : "${SMB_USER:?board.env 里缺少 SMB_USER}" "${SMB_PASSWORD:?board.env 里缺少 SMB_PASSWORD}"
     ;;
+  disk)
+    : "${SMB_USER:?board.env 里缺少 SMB_USER}"
+    : "${DISK_UUID:?board.env 里缺少 DISK_UUID（硬盘数据分区的 UUID，见 board.env.example）。}"
+    ;;
 esac
+
+# 用不用硬盘：board.env 里填了 DISK_UUID，硬盘就挂在 /srv/nas/disk，文件共享和网页应用都用它的根目录；
+# 没填就用板载存储上的 /srv/nas/share
+if [ -n "${DISK_UUID:-}" ]; then
+  share_dir=/srv/nas/disk
+  trash_dir=$share_dir/.trash
+  on_disk=1
+else
+  share_dir=/srv/nas/share
+  trash_dir=/srv/nas/.trash
+  on_disk=0
+fi
+# 网页应用的登录密码：board.env 里写了 WEB_PASSWORD 就用它（写成空就是不设密码），
+# 没写就沿用共享密码：家里只用记一套
+web_password=${WEB_PASSWORD-$SMB_PASSWORD}
 
 # 板子上的两份仓库副本，都在 BOARD_USER 的家目录下
 bare=lubancat-nas.git
@@ -121,14 +141,21 @@ run_step() {
   echo "==> 在板子上执行 board/$script_name"
   case "$step" in
     samba)
-      # 共享账号和密码经标准输入送进板端脚本：不落到板子的文件里，也不出现在命令行里
-      printf 'SMB_USER=%q\nSMB_PASSWORD=%q\n' "$SMB_USER" "$SMB_PASSWORD" \
+      # 共享账号、密码和共享目录经标准输入送进板端脚本：密码不落到板子的文件里，也不出现在命令行里
+      printf 'SMB_USER=%q\nSMB_PASSWORD=%q\nSHARE_DIR=%q\nSHARE_ON_DISK=%q\n' \
+        "$SMB_USER" "$SMB_PASSWORD" "$share_dir" "$on_disk" \
+        | board_ssh "sudo -n bash \"$script\""
+      ;;
+    disk)
+      # 硬盘分区的 UUID 和共享账号（硬盘上的文件都算它的）经标准输入送入
+      printf 'SMB_USER=%q\nDISK_UUID=%q\n' "$SMB_USER" "$DISK_UUID" \
         | board_ssh "sudo -n bash \"$script\""
       ;;
     webapp)
-      # 登录密码（沿用共享密码）和程序校验值同样经标准输入送入；程序文件的路径用参数给出
-      printf 'WEB_USER=%q\nWEB_PASSWORD=%q\nNASWEB_SHA256=%q\n' "$SMB_USER" "$SMB_PASSWORD" \
-        "$(tr -d '\r\n' < "$root/webapp/dist/nasweb-linux-arm64.sha256")" \
+      # 登录密码、程序校验值、根目录和回收站目录同样经标准输入送入；程序文件的路径用参数给出
+      printf 'WEB_USER=%q\nWEB_PASSWORD=%q\nNASWEB_SHA256=%q\nSHARE_DIR=%q\nTRASH_DIR=%q\nTRASH_ON_DISK=%q\n' \
+        "$SMB_USER" "$web_password" "$(tr -d '\r\n' < "$root/webapp/dist/nasweb-linux-arm64.sha256")" \
+        "$share_dir" "$trash_dir" "$on_disk" \
         | board_ssh "sudo -n bash \"$script\" \"\$HOME/nasweb-upload/nasweb.new\""
       ;;
     *)
