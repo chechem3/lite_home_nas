@@ -110,6 +110,7 @@ sequenceDiagram
 1. 部署：`board/apply.sh samba`。第一次会打印“在板子上安装 git”“安装软件包：samba smbclient avahi-daemon”“创建用户组 nas”“建立共享目录 …”“写入 /etc/samba/smb.conf.d/nas-share.conf”“在 /etc/samba/smb.conf 末尾加入 include”“设置 cat 的 Samba 密码”，最后是“完成：共享 share 已就绪。”。再执行一次只打印“已是目标状态，无需改动。”。
 2. 验收检查的命令和期望结果见 `board/README.md` 的“验收”一节，与计划的 S1–S7、G1、R1、R2 一致。
 3. 回滚：`board/apply.sh uninstall` 后 `systemctl is-active smbd nmbd avahi-daemon` 三行 `inactive`；`grep -c lubancat-nas /etc/samba/smb.conf` 为 0；`testparm -s` 显示 `Loaded services file OK.`，只剩系统原有的 `[global]`、`[printers]`、`[print$]` 三段。
+4. G1 要在部署之后比对。板上的工作副本停在上一次部署的提交，电脑上后来的提交要到下一次 `board/apply.sh` 才会上板，所以电脑提交了新内容、还没部署时两边会不一致，这是正常的。
 
 ## 遗留
 

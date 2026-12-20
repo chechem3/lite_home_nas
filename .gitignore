@@ -1,2 +1,4 @@
 # 板子的地址和密码，只放本地
 board/board.env
+# 本地生成的过程产物（MR/PR 描述等）
+output/

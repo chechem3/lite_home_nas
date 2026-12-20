@@ -2,6 +2,8 @@
 
 把鲁班猫 1N 上的 `/srv/nas/share` 以共享名 `share` 共享给家里局域网里的设备（Windows、macOS、手机、电视盒子）。账号是板子上的系统用户 `cat`，密码是一个单独的 Samba 密码（和系统登录密码无关）。设备可以用 `lubancat.local` 这个名字找到板子。
 
+为什么做、方案怎么定的见[计划](../doc/plans/records/20261220_lubancat1n_lan_fileshare.md)；实现过程和验收结果见[实现报告](../doc/plans/records/20261220_lubancat1n_lan_fileshare_plan/implementation.md)。
+
 ## 文件
 
 | 文件 | 在哪里运行 | 作用 |
