@@ -29,7 +29,7 @@ func main() {
 		hashStdin()
 		return
 	}
-	if len(os.Args) == 3 && os.Args[1] == "verify" {
+	if len(os.Args) > 1 && os.Args[1] == "verify" {
 		verifyStdin()
 		return
 	}
