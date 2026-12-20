@@ -1,0 +1,588 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import type { Entry } from '../types'
+import { fsDelete, fsList, fsMkdir, fsMove, fsCopy, fsRename, fsSearch } from '../api/fs'
+import { errMsg } from '../api/http'
+import { rawUrl, zipUrl } from '../api/urls'
+import { filesHash, navigate, route } from '../router'
+import { settings, setOrder, setSort, setView } from '../stores/settings'
+import { lastCompletedPath, addFiles } from '../stores/uploads'
+import { toast } from '../stores/toast'
+import {
+  confirmDialog,
+  folderPickerDialog,
+  infoDialog,
+  openPreview,
+  promptDialog,
+} from '../stores/ui'
+import { classify, kindLabel } from '../utils/filetype'
+import { formatDate, formatSize } from '../utils/format'
+import { baseName, isInsideOrSelf, parentOf } from '../utils/path'
+import { triggerDownload } from '../utils/download'
+import { install, isIos, promptInstall } from '../utils/pwa'
+import { sortEntries } from '../utils/sort'
+import Breadcrumb from '../components/Breadcrumb.vue'
+import BottomSheet from '../components/BottomSheet.vue'
+import EntryItem from '../components/EntryItem.vue'
+import Icon from '../components/Icon.vue'
+import type { IconName } from '../components/Icon.vue'
+import type { SortKey } from '../utils/sort'
+
+/* ---------- 路径与数据 ---------- */
+const dirPath = computed(() => (route.name === 'files' ? route.path : ''))
+const title = computed(() => (dirPath.value === '' ? '家庭网盘' : baseName(dirPath.value)))
+
+const entries = ref<Entry[]>([])
+const loading = ref(true)
+const errorText = ref('')
+const selection = ref(new Set<string>())
+const selectMode = computed(() => selection.value.size > 0)
+// 客户端统一排序：文件夹始终在前，排序键/方向变化时无需重新请求
+const visible = computed(() => sortEntries(entries.value, settings.sort, settings.order))
+const selectedPaths = computed(() => Array.from(selection.value))
+
+async function load(): Promise<void> {
+  if (route.name !== 'files') return
+  loading.value = true
+  errorText.value = ''
+  try {
+    const r = await fsList(dirPath.value)
+    entries.value = r.entries
+  } catch (e) {
+    errorText.value = errMsg(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(dirPath, () => {
+  selection.value = new Set()
+  void load()
+})
+
+onMounted(() => {
+  void load()
+  httpTipDismissed.value = localStorage.getItem('nasweb.httpTip') === '1'
+})
+
+// 有文件上传到当前目录时自动刷新
+watch(lastCompletedPath, (p) => {
+  if (p !== '' && parentOf(p) === dirPath.value) void load()
+})
+
+/* ---------- HTTP 提示条 ---------- */
+const httpTipDismissed = ref(false)
+const showHttpTip = computed(() => !window.isSecureContext && !isIos() && !httpTipDismissed.value)
+
+function dismissHttpTip(): void {
+  httpTipDismissed.value = true
+  try {
+    localStorage.setItem('nasweb.httpTip', '1')
+  } catch {
+    /* 忽略 */
+  }
+}
+
+/* ---------- 选择 ---------- */
+function toggleSelect(path: string): void {
+  const s = new Set(selection.value)
+  if (s.has(path)) s.delete(path)
+  else s.add(path)
+  selection.value = s
+}
+
+function selectAllVisible(): void {
+  if (selection.value.size === visible.value.length) {
+    selection.value = new Set()
+  } else {
+    selection.value = new Set(visible.value.map((e) => e.path))
+  }
+}
+
+function exitSelect(): void {
+  selection.value = new Set()
+}
+
+/* ---------- 打开 / 下载 ---------- */
+function onRowActivate(e: Entry): void {
+  if (selectMode.value) {
+    toggleSelect(e.path)
+    return
+  }
+  openEntry(e)
+}
+
+function openEntry(e: Entry): void {
+  if (e.type === 'dir') {
+    navigate(filesHash(e.path))
+    return
+  }
+  openPreview(e, visible.value)
+}
+
+function downloadOne(e: Entry): void {
+  if (e.type === 'dir') triggerDownload(zipUrl([e.path]), e.name + '.zip')
+  else triggerDownload(rawUrl(e.path, true), e.name)
+}
+
+function downloadSelection(): void {
+  const ps = selectedPaths.value
+  if (ps.length === 0) return
+  if (ps.length === 1) {
+    const en = entries.value.find((x) => x.path === ps[0])
+    if (en) {
+      downloadOne(en)
+      return
+    }
+  }
+  triggerDownload(zipUrl(ps), '下载.zip')
+}
+
+/* ---------- 文件操作 ---------- */
+async function renameEntry(e: Entry): Promise<void> {
+  const name = await promptDialog({ title: '重命名', label: '新的名称', initial: e.name, confirmText: '重命名' })
+  if (!name || name === e.name) return
+  try {
+    await fsRename(e.path, name)
+    toast('已重命名', 'success')
+    exitSelect()
+    void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+async function newFolder(): Promise<void> {
+  const name = await promptDialog({ title: '新建文件夹', label: '文件夹名称', placeholder: '例如：照片', confirmText: '创建' })
+  if (!name) return
+  try {
+    await fsMkdir(dirPath.value, name)
+    toast('已创建文件夹', 'success')
+    void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+async function doMove(paths: string[]): Promise<void> {
+  const dest = await folderPickerDialog({ title: '移动到', actionText: '移动到此处' })
+  if (dest === null) return
+  if (paths.some((p) => isInsideOrSelf(p, dest))) {
+    toast('不能移动到自身或其子文件夹', 'error')
+    return
+  }
+  try {
+    await fsMove(paths, dest)
+    toast(paths.length > 1 ? `已移动 ${paths.length} 项` : '已移动', 'success')
+    exitSelect()
+    void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+async function doCopy(paths: string[]): Promise<void> {
+  const dest = await folderPickerDialog({ title: '复制到', actionText: '复制到此处' })
+  if (dest === null) return
+  if (paths.some((p) => dest !== '' && dest.startsWith(p + '/'))) {
+    toast('不能复制到其子文件夹', 'error')
+    return
+  }
+  try {
+    await fsCopy(paths, dest)
+    toast(paths.length > 1 ? `已复制 ${paths.length} 项` : '已复制', 'success')
+    exitSelect()
+    void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+async function deleteEntries(paths: string[]): Promise<void> {
+  const n = paths.length
+  const firstName = baseName(paths[0] ?? '')
+  const ok = await confirmDialog({
+    title: '删除',
+    message:
+      n > 1
+        ? `确定删除这 ${n} 项吗？删除后可在回收站恢复。`
+        : `确定删除「${firstName}」吗？删除后可在回收站恢复。`,
+    danger: true,
+    confirmText: '删除',
+  })
+  if (!ok) return
+  try {
+    await fsDelete(paths)
+    toast('已删除，可在回收站恢复', 'success')
+    exitSelect()
+    void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+function showDetails(e: Entry): void {
+  void infoDialog(e.name, [
+    { label: '类型', value: e.type === 'dir' ? '文件夹' : kindLabel(classify(e.name)) },
+    { label: '大小', value: e.type === 'dir' ? '—' : formatSize(e.size) },
+    { label: '修改时间', value: formatDate(e.mtime) },
+    { label: '路径', value: '/' + e.path },
+  ])
+}
+
+const canRename = computed(() => selection.value.size === 1)
+
+function renameSelected(): void {
+  const p = selectedPaths.value[0]
+  const en = entries.value.find((x) => x.path === p)
+  if (en) void renameEntry(en)
+}
+
+/* ---------- 单项菜单 ---------- */
+const menuEntry = ref<Entry | null>(null)
+
+interface MenuAction {
+  key: string
+  label: string
+  icon: IconName
+  danger?: boolean
+}
+
+const menuActions = computed<MenuAction[]>(() => {
+  const e = menuEntry.value
+  if (!e) return []
+  const list: MenuAction[] = [
+    e.type === 'dir' ? { key: 'open', label: '打开', icon: 'folder' } : { key: 'open', label: '预览', icon: 'eye' },
+    { key: 'download', label: '下载', icon: 'download' },
+    { key: 'rename', label: '重命名', icon: 'edit' },
+    { key: 'move', label: '移动到', icon: 'move' },
+    { key: 'copy', label: '复制到', icon: 'copy' },
+    { key: 'detail', label: '详情', icon: 'info' },
+    { key: 'delete', label: '删除', icon: 'trash', danger: true },
+  ]
+  return list
+})
+
+function onMenuAction(key: string): void {
+  const e = menuEntry.value
+  menuEntry.value = null
+  if (!e) return
+  if (key === 'open') openEntry(e)
+  else if (key === 'download') downloadOne(e)
+  else if (key === 'rename') void renameEntry(e)
+  else if (key === 'move') void doMove([e.path])
+  else if (key === 'copy') void doCopy([e.path])
+  else if (key === 'detail') showDetails(e)
+  else if (key === 'delete') void deleteEntries([e.path])
+}
+
+/* ---------- 顶部更多菜单 / FAB ---------- */
+const moreOpen = ref(false)
+const fabOpen = ref(false)
+
+const sortOptions: Array<{ key: SortKey; label: string }> = [
+  { key: 'name', label: '名称' },
+  { key: 'mtime', label: '修改时间' },
+  { key: 'size', label: '大小' },
+]
+
+function selectAllFromMenu(): void {
+  moreOpen.value = false
+  selectAllVisible()
+}
+
+const fileInputEl = ref<HTMLInputElement | null>(null)
+const dirInputEl = ref<HTMLInputElement | null>(null)
+
+onMounted(() => {
+  dirInputEl.value?.setAttribute('webkitdirectory', '')
+  dirInputEl.value?.setAttribute('directory', '')
+})
+
+function pickFiles(): void {
+  fabOpen.value = false
+  fileInputEl.value?.click()
+}
+
+function pickFolder(): void {
+  fabOpen.value = false
+  dirInputEl.value?.click()
+}
+
+function fabNewFolder(): void {
+  fabOpen.value = false
+  void newFolder()
+}
+
+function onPickFiles(e: Event): void {
+  const el = e.target
+  if (!(el instanceof HTMLInputElement)) return
+  const files = Array.from(el.files ?? [])
+  if (files.length > 0) {
+    addFiles(files, dirPath.value)
+    toast(files.length > 1 ? `已添加 ${files.length} 个上传任务` : '已添加上传任务')
+  }
+  el.value = ''
+}
+
+/* ---------- 搜索 ---------- */
+const searchOpen = ref(false)
+const searchInputEl = ref<HTMLInputElement | null>(null)
+const q = ref('')
+const searching = ref(false)
+const searched = ref(false)
+const results = ref<Entry[]>([])
+
+async function openSearch(): Promise<void> {
+  searchOpen.value = true
+  q.value = ''
+  results.value = []
+  searched.value = false
+  await nextTick()
+  searchInputEl.value?.focus()
+}
+
+function closeSearch(): void {
+  searchOpen.value = false
+}
+
+async function doSearch(): Promise<void> {
+  const kw = q.value.trim()
+  if (kw === '') return
+  searching.value = true
+  searched.value = true
+  try {
+    const r = await fsSearch(kw, dirPath.value)
+    results.value = r.entries
+  } catch (e) {
+    toast(errMsg(e), 'error')
+  } finally {
+    searching.value = false
+  }
+}
+
+function openResult(e: Entry): void {
+  if (e.type === 'dir') {
+    closeSearch()
+    navigate(filesHash(e.path))
+  } else {
+    openPreview(e, results.value.filter((x) => x.type === 'file'))
+  }
+}
+
+/* ---------- 行次要文字 / 导航 ---------- */
+function subText(e: Entry): string {
+  if (e.type === 'dir') return '文件夹'
+  return formatSize(e.size) + ' · ' + formatDate(e.mtime)
+}
+
+function goDir(p: string): void {
+  navigate(filesHash(p))
+}
+
+function goParent(): void {
+  navigate(filesHash(parentOf(dirPath.value)))
+}
+</script>
+
+<template>
+  <div class="page">
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <template v-if="!selectMode">
+        <button v-if="dirPath !== ''" class="icon-btn" aria-label="上一级" @click="goParent">
+          <Icon name="chevron-left" :size="24" />
+        </button>
+        <div v-else class="topbar-logo"><Icon name="cloud" :size="26" /></div>
+        <h1 class="topbar-title">{{ title }}</h1>
+        <button class="icon-btn" aria-label="搜索" @click="openSearch"><Icon name="search" :size="22" /></button>
+        <button class="icon-btn" aria-label="更多" @click="moreOpen = true"><Icon name="dots" :size="22" /></button>
+      </template>
+      <template v-else>
+        <button class="icon-btn" aria-label="退出多选" @click="exitSelect"><Icon name="close" :size="22" /></button>
+        <div class="topbar-title sel-title">已选 {{ selection.size }} 项</div>
+        <button class="text-btn" @click="selectAllVisible">
+          {{ selection.size === visible.length && visible.length > 0 ? '取消全选' : '全选' }}
+        </button>
+      </template>
+    </header>
+
+    <!-- HTTP 访问提示条 -->
+    <div v-if="showHttpTip" class="http-tip">
+      <span>当前是 HTTP 访问，不能安装为应用。</span>
+      <a class="tip-link" href="#/install">点这里查看方法</a>
+      <button v-if="install.available" class="text-btn" style="height: 32px" @click="promptInstall">安装到主屏幕</button>
+      <button class="icon-btn" style="width: 32px; height: 32px" aria-label="关闭提示" @click="dismissHttpTip">
+        <Icon name="close" :size="16" />
+      </button>
+    </div>
+
+    <!-- 面包屑 -->
+    <Breadcrumb v-if="dirPath !== ''" :path="dirPath" @navigate="goDir" />
+
+    <!-- 加载 / 错误 / 空状态 -->
+    <div v-if="loading" class="skeleton-list">
+      <div v-for="i in 8" :key="i" class="skeleton-row">
+        <div class="sk-box" style="width: 42px; height: 42px" />
+        <div style="flex: 1">
+          <div class="sk-box" style="height: 14px; width: 55%; margin-bottom: 8px" />
+          <div class="sk-box" style="height: 11px; width: 30%" />
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="errorText !== ''" class="state">
+      <div class="state-ic"><Icon name="info" :size="34" /></div>
+      <p>{{ errorText }}</p>
+      <button class="btn btn-primary" @click="load">重试</button>
+    </div>
+
+    <div v-else-if="visible.length === 0" class="state">
+      <div class="state-ic"><Icon name="folder" :size="34" /></div>
+      <p>这里还没有文件</p>
+      <button class="btn btn-primary" @click="pickFiles">上传文件</button>
+    </div>
+
+    <!-- 列表 / 网格 -->
+    <template v-else>
+      <div v-if="settings.view === 'list'" class="entry-list">
+        <EntryItem
+          v-for="e in visible"
+          :key="e.path"
+          :entry="e"
+          variant="row"
+          :select-mode="selectMode"
+          :selected="selection.has(e.path)"
+          :sub="subText(e)"
+          @activate="onRowActivate"
+          @select="toggleSelect(e.path)"
+          @menu="menuEntry = $event"
+        />
+      </div>
+      <div v-else class="entry-grid">
+        <EntryItem
+          v-for="e in visible"
+          :key="e.path"
+          :entry="e"
+          variant="cell"
+          :select-mode="selectMode"
+          :selected="selection.has(e.path)"
+          @activate="onRowActivate"
+          @select="toggleSelect(e.path)"
+        />
+      </div>
+    </template>
+
+    <!-- 悬浮按钮 -->
+    <button v-if="!selectMode && !searchOpen" class="fab" aria-label="添加" @click="fabOpen = true">
+      <Icon name="plus" :size="26" />
+    </button>
+
+    <!-- 多选操作栏 -->
+    <div v-if="selectMode" class="sel-bar">
+      <button class="sel-action" @click="doMove(selectedPaths)">
+        <Icon name="move" :size="21" /><span>移动到</span>
+      </button>
+      <button class="sel-action" @click="doCopy(selectedPaths)">
+        <Icon name="copy" :size="21" /><span>复制到</span>
+      </button>
+      <button class="sel-action" @click="downloadSelection">
+        <Icon name="download" :size="21" /><span>下载</span>
+      </button>
+      <button class="sel-action danger" @click="deleteEntries(selectedPaths)">
+        <Icon name="trash" :size="21" /><span>删除</span>
+      </button>
+      <button class="sel-action" :disabled="!canRename" @click="renameSelected">
+        <Icon name="edit" :size="21" /><span>重命名</span>
+      </button>
+    </div>
+
+    <!-- 搜索层 -->
+    <div v-if="searchOpen" class="search-layer">
+      <div class="search-head">
+        <div class="search-box">
+          <Icon name="search" :size="18" />
+          <input
+            ref="searchInputEl"
+            v-model="q"
+            placeholder="搜索当前目录"
+            enterkeyhint="search"
+            @keydown.enter="doSearch"
+            @keydown.esc="closeSearch"
+          />
+        </div>
+        <button class="text-btn" @click="closeSearch">取消</button>
+      </div>
+      <div class="search-body">
+        <div v-if="searching" class="state-hint">搜索中…</div>
+        <div v-else-if="!searched" class="state-hint">输入关键字，回车搜索文件名</div>
+        <div v-else-if="results.length === 0" class="state-hint">没有找到匹配的文件</div>
+        <template v-else>
+          <div class="search-count">找到 {{ results.length }} 项</div>
+          <EntryItem
+            v-for="e in results"
+            :key="e.path"
+            :entry="e"
+            variant="row"
+            :sub="parentOf(e.path) === '' ? '家庭网盘' : parentOf(e.path)"
+            :more="false"
+            @activate="openResult"
+          />
+        </template>
+      </div>
+    </div>
+
+    <!-- 隐藏的上传输入 -->
+    <input ref="fileInputEl" type="file" multiple class="visually-hidden" @change="onPickFiles" />
+    <input ref="dirInputEl" type="file" multiple class="visually-hidden" @change="onPickFiles" />
+
+    <!-- FAB 菜单 -->
+    <BottomSheet :open="fabOpen" title="添加" @close="fabOpen = false">
+      <button class="sheet-item" @click="pickFiles">
+        <span class="sheet-ic"><Icon name="upload" :size="20" /></span>上传文件
+      </button>
+      <button class="sheet-item" @click="pickFolder">
+        <span class="sheet-ic"><Icon name="upload-folder" :size="20" /></span>上传文件夹
+      </button>
+      <button class="sheet-item" @click="fabNewFolder">
+        <span class="sheet-ic"><Icon name="new-folder" :size="20" /></span>新建文件夹
+      </button>
+    </BottomSheet>
+
+    <!-- 单项菜单 -->
+    <BottomSheet :open="menuEntry !== null" :title="menuEntry?.name" @close="menuEntry = null">
+      <button
+        v-for="a in menuActions"
+        :key="a.key"
+        class="sheet-item"
+        :class="{ danger: a.danger }"
+        @click="onMenuAction(a.key)"
+      >
+        <span class="sheet-ic"><Icon :name="a.icon" :size="20" /></span>{{ a.label }}
+      </button>
+    </BottomSheet>
+
+    <!-- 更多菜单（排序 / 视图 / 全选） -->
+    <BottomSheet :open="moreOpen" title="更多" @close="moreOpen = false">
+      <div class="sheet-section">排序方式</div>
+      <button v-for="o in sortOptions" :key="o.key" class="sheet-row" @click="setSort(o.key)">
+        <span>{{ o.label }}</span>
+        <span class="row-check"><Icon v-if="settings.sort === o.key" name="check" :size="18" /></span>
+      </button>
+      <div class="sheet-section">顺序</div>
+      <div class="seg">
+        <button :class="{ active: settings.order === 'asc' }" @click="setOrder('asc')">升序</button>
+        <button :class="{ active: settings.order === 'desc' }" @click="setOrder('desc')">降序</button>
+      </div>
+      <div class="sheet-section">视图</div>
+      <div class="seg">
+        <button :class="{ active: settings.view === 'list' }" @click="setView('list')">列表</button>
+        <button :class="{ active: settings.view === 'grid' }" @click="setView('grid')">网格</button>
+      </div>
+      <div class="sheet-divider" />
+      <button class="sheet-row" @click="selectAllFromMenu">
+        <span class="sheet-ic"><Icon name="check-circle" :size="20" /></span>全选
+      </button>
+    </BottomSheet>
+  </div>
+</template>

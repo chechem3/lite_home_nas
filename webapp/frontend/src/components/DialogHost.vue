@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
+import type { Entry } from '../types'
+import { fsList } from '../api/fs'
+import { errMsg } from '../api/http'
+import { route } from '../router'
+import { cancelDialog, closeDialog, dialog } from '../stores/ui'
+import { baseName, parentOf, segmentsOf } from '../utils/path'
+import FileIcon from './FileIcon.vue'
+import Icon from './Icon.vue'
+
+const inputEl = ref<HTMLInputElement | null>(null)
+const input = ref('')
+
+// 文件夹选择器状态
+const fpPath = ref('')
+const fpDirs = ref<Entry[]>([])
+const fpLoading = ref(false)
+const fpError = ref('')
+
+watch(dialog, async (d) => {
+  if (!d) return
+  if (d.kind === 'prompt') {
+    input.value = d.initial
+    await nextTick()
+    inputEl.value?.focus()
+    inputEl.value?.select()
+  } else if (d.kind === 'folder') {
+    fpPath.value = ''
+    fpDirs.value = []
+    void loadDirs('')
+  }
+})
+
+// 路由变化（含系统返回键）时按“取消”关闭对话框
+watch(route, () => {
+  if (dialog.value !== null) cancelDialog()
+})
+
+async function loadDirs(path: string): Promise<void> {
+  fpLoading.value = true
+  fpError.value = ''
+  try {
+    const r = await fsList(path)
+    fpDirs.value = r.entries.filter((e) => e.type === 'dir')
+  } catch (e) {
+    fpError.value = errMsg(e)
+  } finally {
+    fpLoading.value = false
+  }
+}
+
+function resolveConfirm(ok: boolean): void {
+  const d = dialog.value
+  if (!d || d.kind !== 'confirm') return
+  d.resolve(ok)
+  closeDialog()
+}
+
+function resolvePrompt(ok: boolean): void {
+  const d = dialog.value
+  if (!d || d.kind !== 'prompt') return
+  const v = input.value.trim()
+  d.resolve(ok && v !== '' ? v : null)
+  closeDialog()
+}
+
+function closeInfo(): void {
+  const d = dialog.value
+  if (!d || d.kind !== 'info') return
+  d.resolve()
+  closeDialog()
+}
+
+function chooseFolder(): void {
+  const d = dialog.value
+  if (!d || d.kind !== 'folder') return
+  d.resolve(fpPath.value)
+  closeDialog()
+}
+
+function cancelFolder(): void {
+  const d = dialog.value
+  if (!d || d.kind !== 'folder') return
+  d.resolve(null)
+  closeDialog()
+}
+
+function fpUp(): void {
+  const p = parentOf(fpPath.value)
+  fpPath.value = p
+  void loadDirs(p)
+}
+
+function fpEnter(e: Entry): void {
+  fpPath.value = e.path
+  void loadDirs(e.path)
+}
+
+interface FpCrumb {
+  label: string
+  path: string
+}
+
+function fpCrumbs(): FpCrumb[] {
+  const list: FpCrumb[] = [{ label: '家庭网盘', path: '' }]
+  let acc = ''
+  for (const seg of segmentsOf(fpPath.value)) {
+    acc = acc === '' ? seg : acc + '/' + seg
+    list.push({ label: seg, path: acc })
+  }
+  return list
+}
+
+function fpJump(p: string): void {
+  fpPath.value = p
+  void loadDirs(p)
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <Transition name="fade" :duration="{ enter: 220, leave: 200 }">
+      <div v-if="dialog" class="dlg-mask" @click.self="resolveConfirm(false)">
+        <div class="dlg-card" role="dialog" aria-modal="true">
+          <!-- 确认 -->
+          <template v-if="dialog.kind === 'confirm'">
+            <div class="dlg-title">{{ dialog.title }}</div>
+            <p class="dlg-msg">{{ dialog.message }}</p>
+            <div class="dlg-actions">
+              <button class="btn" @click="resolveConfirm(false)">{{ dialog.cancelText }}</button>
+              <button class="btn" :class="dialog.danger ? 'btn-danger' : 'btn-primary'" @click="resolveConfirm(true)">
+                {{ dialog.confirmText }}
+              </button>
+            </div>
+          </template>
+
+          <!-- 输入 -->
+          <template v-else-if="dialog.kind === 'prompt'">
+            <div class="dlg-title">{{ dialog.title }}</div>
+            <p v-if="dialog.label" class="dlg-msg">{{ dialog.label }}</p>
+            <input
+              ref="inputEl"
+              v-model="input"
+              class="dlg-input"
+              :placeholder="dialog.placeholder"
+              @keydown.enter.prevent="resolvePrompt(true)"
+              @keydown.esc="resolvePrompt(false)"
+            />
+            <div class="dlg-actions">
+              <button class="btn" @click="resolvePrompt(false)">取消</button>
+              <button class="btn btn-primary" :disabled="input.trim() === ''" @click="resolvePrompt(true)">
+                {{ dialog.confirmText }}
+              </button>
+            </div>
+          </template>
+
+          <!-- 只读信息 -->
+          <template v-else-if="dialog.kind === 'info'">
+            <div class="dlg-title">{{ dialog.title }}</div>
+            <div class="dlg-info-list">
+              <div v-for="line in dialog.lines" :key="line.label" class="dlg-info-row">
+                <span class="dlg-info-label">{{ line.label }}</span>
+                <span class="dlg-info-val">{{ line.value }}</span>
+              </div>
+            </div>
+            <div class="dlg-actions">
+              <button class="btn btn-primary" @click="closeInfo">关闭</button>
+            </div>
+          </template>
+
+          <!-- 文件夹选择 -->
+          <template v-else-if="dialog.kind === 'folder'">
+            <div class="dlg-title">{{ dialog.title }}</div>
+            <div class="fp-path">
+              <button class="crumb" @click="fpUp"><Icon name="chevron-left" :size="14" /></button>
+              <template v-for="(c, i) in fpCrumbs()" :key="c.path">
+                <button class="crumb" @click="fpJump(c.path)">{{ c.label }}</button>
+                <span v-if="i < fpCrumbs().length - 1" class="crumb-sep">›</span>
+              </template>
+            </div>
+            <div class="fp-list">
+              <div v-if="fpLoading" class="state-hint">加载中…</div>
+              <div v-else-if="fpError" class="state-hint">{{ fpError }}</div>
+              <div v-else-if="fpDirs.length === 0" class="state-hint">此目录下没有子文件夹</div>
+              <div
+                v-for="d in fpDirs"
+                v-else
+                :key="d.path"
+                class="entry-row"
+                @click="fpEnter(d)"
+              >
+                <FileIcon kind="dir" :size="36" />
+                <div class="row-main">
+                  <div class="row-name">{{ baseName(d.path) }}</div>
+                </div>
+                <Icon name="chevron-right" :size="18" />
+              </div>
+            </div>
+            <div class="fp-actions">
+              <button class="btn" @click="cancelFolder">取消</button>
+              <button class="btn btn-primary" @click="chooseFolder">{{ dialog.actionText }}</button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
