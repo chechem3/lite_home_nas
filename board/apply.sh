@@ -53,11 +53,9 @@ esac
 # 没填就用板载存储上的 /srv/nas/share
 if [ -n "${DISK_UUID:-}" ]; then
   share_dir=/srv/nas/disk
-  trash_dir=$share_dir/.trash
   on_disk=1
 else
   share_dir=/srv/nas/share
-  trash_dir=/srv/nas/.trash
   on_disk=0
 fi
 # 网页应用的登录密码：board.env 里写了 WEB_PASSWORD 就用它（写成空就是不设密码），
@@ -152,10 +150,10 @@ run_step() {
         | board_ssh "sudo -n bash \"$script\""
       ;;
     webapp)
-      # 登录密码、程序校验值、根目录和回收站目录同样经标准输入送入；程序文件的路径用参数给出
-      printf 'WEB_USER=%q\nWEB_PASSWORD=%q\nNASWEB_SHA256=%q\nSHARE_DIR=%q\nTRASH_DIR=%q\nTRASH_ON_DISK=%q\n' \
+      # 登录密码、程序校验值和根目录同样经标准输入送入；程序文件的路径用参数给出
+      printf 'WEB_USER=%q\nWEB_PASSWORD=%q\nNASWEB_SHA256=%q\nSHARE_DIR=%q\nSHARE_ON_DISK=%q\n' \
         "$SMB_USER" "$web_password" "$(tr -d '\r\n' < "$root/webapp/dist/nasweb-linux-arm64.sha256")" \
-        "$share_dir" "$trash_dir" "$on_disk" \
+        "$share_dir" "$on_disk" \
         | board_ssh "sudo -n bash \"$script\" \"\$HOME/nasweb-upload/nasweb.new\""
       ;;
     *)

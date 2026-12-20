@@ -1,6 +1,5 @@
 {
   "root": "@@ROOT@@",
-  "trash": "@@TRASH@@",
   "data_dir": "@@DATA_DIR@@",
   "http_addr": "@@HTTP_ADDR@@",
   "https_addr": "@@HTTPS_ADDR@@",
