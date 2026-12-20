@@ -113,9 +113,10 @@ have_san=
 if [ ! -s "$cert_dir/server.crt" ] || [ ! -s "$cert_dir/server.key" ]; then
   need_cert=1
 else
-  # openssl 把 SAN 印成 "DNS:localhost, DNS:lubancat, IP:…"，整理成同样的形式再比
+  # openssl 把 SAN 印成 "DNS:localhost, DNS:lubancat, IP Address:127.0.0.1, …"，
+  # 整理成和 want_san 一样的写法再比（地址的写法统一成 IP:）
   have_san=$(openssl x509 -in "$cert_dir/server.crt" -noout -ext subjectAltName 2>/dev/null \
-    | tail -n +2 | tr -d ' ' | tr ',' '\n' | grep . | sort -u | paste -sd, -)
+    | tail -n +2 | tr -d ' ' | tr ',' '\n' | sed 's/^IPAddress:/IP:/' | grep . | sort -u | paste -sd, -)
   end=$(openssl x509 -in "$cert_dir/server.crt" -noout -enddate | cut -d= -f2)
   end_s=$(date -d "$end" +%s 2>/dev/null || echo 0)
   if [ "$end_s" -le "$(date -d "+$renew_ahead_days days" +%s)" ]; then
