@@ -181,6 +181,41 @@ func errorsAs(err error, target **Error) bool {
 	return ok
 }
 
+// TestNoPassword 不设密码（哈希留空）：不登录也能访问，登录接口谁来都成功，也不会被限速。
+func TestNoPassword(t *testing.T) {
+	if svc, err := NewService("cat", "garbage", t.TempDir(), time.Hour); err == nil {
+		_ = svc
+		t.Fatal("密码哈希不为空但格式不对时应该报错")
+	}
+	svc, err := NewService("cat", "", t.TempDir(), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.PasswordRequired() {
+		t.Fatal("没设密码时 PasswordRequired 应为 false")
+	}
+	protected := svc.RequireSession("/api/health", "/api/login")(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+
+	get := func(path string) int {
+		rec := httptest.NewRecorder()
+		protected.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Code
+	}
+	if code := get("/api/fs/list?path="); code != http.StatusOK {
+		t.Fatalf("不设密码时没登录也应放行，实际 %d", code)
+	}
+
+	// 登录接口照样成功：随便什么密码都行，连错很多次也不会被拦
+	for i := 0; i < 8; i++ {
+		r := httptest.NewRequest(http.MethodPost, "/api/login", nil)
+		r.RemoteAddr = "192.168.31.9:5000"
+		if err := svc.Login(httptest.NewRecorder(), r, "anything"); err != nil {
+			t.Fatalf("不设密码时登录不该失败：%v", err)
+		}
+	}
+}
+
 func TestLimiter(t *testing.T) {
 	l := newLimiter()
 	now := time.Unix(1_700_000_000, 0)

@@ -58,30 +58,45 @@ func HashPassword(password string) (string, error) {
 
 // VerifyPassword 核对密码和哈希是否匹配；哈希的格式不对时返回错误。
 func VerifyPassword(hash, password string) (bool, error) {
-	parts := strings.Split(hash, "$")
-	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
-		return false, errors.New("密码哈希的格式不对")
-	}
-	iter, err := strconv.Atoi(parts[1])
-	if err != nil || iter < 1 || iter > 10_000_000 {
-		return false, errors.New("密码哈希里的迭代次数不对")
-	}
-	salt, err := base64.RawURLEncoding.DecodeString(parts[2])
+	parts, salt, want, err := parseHash(hash)
 	if err != nil {
-		return false, errors.New("密码哈希里的盐不对")
+		return false, err
 	}
-	want, err := base64.RawURLEncoding.DecodeString(parts[3])
-	if err != nil {
-		return false, errors.New("密码哈希里的结果不对")
-	}
-	got, err := pbkdf2.Key(sha256.New, password, salt, iter, len(want))
+	got, err := pbkdf2.Key(sha256.New, password, salt, parts.iter, len(want))
 	if err != nil {
 		return false, err
 	}
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
+type hashParts struct {
+	iter int
+}
+
+// parseHash 拆开密码哈希；格式不对时返回错误。
+func parseHash(hash string) (hashParts, []byte, []byte, error) {
+	var p hashParts
+	parts := strings.Split(hash, "$")
+	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
+		return p, nil, nil, errors.New("密码哈希的格式不对")
+	}
+	iter, err := strconv.Atoi(parts[1])
+	if err != nil || iter < 1 || iter > 10_000_000 {
+		return p, nil, nil, errors.New("密码哈希里的迭代次数不对")
+	}
+	salt, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return p, nil, nil, errors.New("密码哈希里的盐不对")
+	}
+	want, err := base64.RawURLEncoding.DecodeString(parts[3])
+	if err != nil {
+		return p, nil, nil, errors.New("密码哈希里的结果不对")
+	}
+	return hashParts{iter: iter}, salt, want, nil
+}
+
 // Service 提供登录、登出和“必须登录”的检查。
+// passwordHash 为空表示不设密码：接口不要求登录，打开页面就能用。
 type Service struct {
 	username     string
 	passwordHash string
@@ -91,7 +106,13 @@ type Service struct {
 }
 
 // NewService 建登录服务；会话记录存在 dataDir 下的 sessions.json。
+// passwordHash 不为空但格式不对时返回错误，免得等到登录时才报服务器错误。
 func NewService(username, passwordHash, dataDir string, ttl time.Duration) (*Service, error) {
+	if passwordHash != "" {
+		if _, _, _, err := parseHash(passwordHash); err != nil {
+			return nil, err
+		}
+	}
 	sessions, err := newSessionStore(filepath.Join(dataDir, "sessions.json"))
 	if err != nil {
 		return nil, err
@@ -108,8 +129,15 @@ func NewService(username, passwordHash, dataDir string, ttl time.Duration) (*Ser
 // User 是登录后显示的账号名。
 func (s *Service) User() string { return s.username }
 
+// PasswordRequired 报告是不是设了密码。
+func (s *Service) PasswordRequired() bool { return s.passwordHash != "" }
+
 // Login 核对密码；成功时发会话 Cookie。失败时返回带状态码的 *Error。
+// 不设密码时不核对，谁来都成功。
 func (s *Service) Login(w http.ResponseWriter, r *http.Request, password string) error {
+	if !s.PasswordRequired() {
+		return s.startSession(w, r)
+	}
 	key := clientKey(r)
 	if wait := s.limiter.blocked(key); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
@@ -127,6 +155,10 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request, password string)
 		return &Error{Status: http.StatusUnauthorized, Code: "bad_password", Message: "密码不正确"}
 	}
 	s.limiter.reset(key)
+	return s.startSession(w, r)
+}
+
+func (s *Service) startSession(w http.ResponseWriter, r *http.Request) error {
 	token, err := s.sessions.create(s.username, s.ttl)
 	if err != nil {
 		log.Printf("保存会话失败：%v", err)
@@ -157,14 +189,16 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // RequireSession 没有有效会话的请求回 401；except 里的路径不用登录。
+// 不设密码时所有请求都放行。
 func (s *Service) RequireSession(except ...string) func(http.Handler) http.Handler {
 	public := make(map[string]bool, len(except))
 	for _, p := range except {
 		public[p] = true
 	}
+	open := !s.PasswordRequired()
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !public[r.URL.Path] && s.sessions.lookup(cookieToken(r)) == nil {
+			if !open && !public[r.URL.Path] && s.sessions.lookup(cookieToken(r)) == nil {
 				WriteError(w, &Error{Status: http.StatusUnauthorized, Code: "unauthorized",
 					Message: "请先登录"})
 				return
@@ -300,7 +334,15 @@ func (s *sessionStore) saveLocked() error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.file)
+	// 偶尔会有别的程序（杀毒软件、搜索索引）正开着旧文件，改名会被拒绝（Windows 上重复测试时
+	// 见到过），这种拒绝是暂时的：稍等重试几次
+	for i := 0; i < 5; i++ {
+		if err = os.Rename(tmp, s.file); err == nil {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err
 }
 
 // ---- 登录限速 ----

@@ -90,12 +90,13 @@ func (a *API) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// me 告诉前端：现在登录的是谁、是不是 HTTPS、服务是什么版本。
+// me 告诉前端：现在登录的是谁、是不是 HTTPS、服务是什么版本、是不是设了密码。
 func (a *API) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":    a.auth.User(),
-		"https":   r.TLS != nil,
-		"version": a.version,
+		"user":     a.auth.User(),
+		"https":    r.TLS != nil,
+		"version":  a.version,
+		"password": a.auth.PasswordRequired(),
 	})
 }
 

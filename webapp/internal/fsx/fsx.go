@@ -207,10 +207,11 @@ func under(child, parent string) bool {
 	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// hidden 报告这个条目要不要在界面上藏起来：各系统产生的杂项文件，以及上传中的临时文件。
+// hidden 报告这个条目要不要在界面上藏起来：各系统产生的杂项文件、上传中的临时文件、
+// 回收站文件夹，以及 NTFS 盘（Windows 格式的移动硬盘）上的系统文件夹。
 func hidden(name string) bool {
 	switch name {
-	case ".DS_Store", "Thumbs.db", "desktop.ini":
+	case ".DS_Store", "Thumbs.db", "desktop.ini", ".trash", "$RECYCLE.BIN", "System Volume Information":
 		return true
 	}
 	if strings.HasPrefix(name, "._") {

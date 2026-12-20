@@ -21,7 +21,7 @@ type Config struct {
 	KeyFile      string `json:"key_file"`      // 服务器私钥
 	CAFile       string `json:"ca_file"`       // CA 证书，给手机下载用
 	Username     string `json:"username"`      // 账号名，只用于显示
-	PasswordHash string `json:"password_hash"` // 登录密码的哈希，由 nasweb hash 生成
+	PasswordHash string `json:"password_hash"` // 登录密码的哈希，由 nasweb hash 生成；留空就是不设密码
 }
 
 // Load 读取配置文件并校验；配置里的相对路径按配置文件所在目录补全。
@@ -51,12 +51,12 @@ func Load(path string) (*Config, error) {
 
 func (c *Config) validate() error {
 	var missing []string
+	// password_hash 不在其中：它可以留空，留空就是不设密码
 	for _, f := range []struct{ name, val string }{
 		{"root", c.Root},
 		{"trash", c.Trash},
 		{"data_dir", c.DataDir},
 		{"username", c.Username},
-		{"password_hash", c.PasswordHash},
 	} {
 		if strings.TrimSpace(f.val) == "" {
 			missing = append(missing, f.name)

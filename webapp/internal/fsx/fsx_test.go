@@ -88,6 +88,12 @@ func TestListSortsAndHides(t *testing.T) {
 	writeFile(t, filepath.Join(s.root, "._A.txt"), "junk")
 	writeFile(t, filepath.Join(s.root, "Thumbs.db"), "x")
 	writeFile(t, filepath.Join(s.root, ".b.txt.u1.part"), "x")
+	// 回收站文件夹和 NTFS 盘上的系统文件夹也藏起来
+	for _, d := range []string{".trash", "$RECYCLE.BIN", "System Volume Information"} {
+		if err := os.Mkdir(filepath.Join(s.root, d), 0o775); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Mkdir(filepath.Join(s.root, "zdir"), 0o775); err != nil {
 		t.Fatal(err)
 	}

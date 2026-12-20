@@ -36,6 +36,16 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	hash, err := auth.HashPassword(testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newEnvWithHash(t, hash)
+}
+
+// newEnvWithHash 建一套接口；passwordHash 留空就是不设密码。
+func newEnvWithHash(t *testing.T, passwordHash string) *env {
+	t.Helper()
 	base := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(base, "share"), 0o775); err != nil {
 		t.Fatal(err)
@@ -44,11 +54,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, err := auth.HashPassword(testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc, err := auth.NewService("cat", hash, filepath.Join(base, "data"), time.Hour)
+	svc, err := auth.NewService("cat", passwordHash, filepath.Join(base, "data"), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,6 +451,38 @@ func TestLoginIsLimitedAfterFailures(t *testing.T) {
 	}
 	time.Sleep(1200 * time.Millisecond)
 	e.wantStatus(e.do("POST", "/api/login", right, nil), 204, "等够了再用正确的密码")
+}
+
+// TestAPINoPassword 不设密码：接口不登录就能用，/api/me 告诉前端没有密码，登录接口照样成功。
+func TestAPINoPassword(t *testing.T) {
+	e := newEnvWithHash(t, "")
+	e.client.Jar = nil // 完全不带 Cookie
+
+	// 设了密码的那套环境里，不登录是 401；登录后 /api/me 报告设了密码
+	withPassword := newEnv(t)
+	jar := withPassword.client.Jar
+	withPassword.client.Jar = nil
+	withPassword.wantStatus(withPassword.do("GET", "/api/fs/list?path=", nil, nil), 401, "设了密码时不登录应回 401")
+	withPassword.client.Jar = jar
+	withPassword.wantStatus(withPassword.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "设了密码时登录")
+	_, me := withPassword.json("GET", "/api/me", nil)
+	if me["password"] != true {
+		t.Fatalf("设了密码时 /api/me 的 password 应为 true：%v", me)
+	}
+
+	for _, path := range []string{"/api/fs/list?path=", "/api/trash/list", "/api/me", "/api/fs/usage"} {
+		e.wantStatus(e.do("GET", path, nil, nil), 200, "不设密码时不登录也能访问 "+path)
+	}
+	_, me = e.json("GET", "/api/me", nil)
+	if me["password"] != false {
+		t.Fatalf("不设密码时 /api/me 的 password 应为 false：%v", me)
+	}
+	// 登录接口不挑密码；文件操作也照常
+	e.wantStatus(e.do("POST", "/api/login", mustJSON(t, map[string]string{"password": ""}), nil), 204, "不设密码时登录照样成功")
+	e.wantStatus(e.do("POST", "/api/fs/mkdir", mustJSON(t, map[string]string{"path": "", "name": "no-pass"}), nil), 200, "不设密码时新建文件夹")
+	if _, err := os.Stat(filepath.Join(e.root, "no-pass")); err != nil {
+		t.Fatalf("文件夹应建在共享目录里：%v", err)
+	}
 }
 
 func TestDispositionAndTypes(t *testing.T) {

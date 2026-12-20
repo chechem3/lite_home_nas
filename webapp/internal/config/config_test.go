@@ -63,7 +63,6 @@ func TestLoadRejects(t *testing.T) {
 	cases := map[string]string{
 		"不是 JSON":      `{not json`,
 		"缺 root":       strings.Replace(good, quote(share), `""`, 1),
-		"缺密码哈希":        strings.Replace(good, `"password_hash": "pbkdf2-sha256$1$a$b"`, `"password_hash": " "`, 1),
 		"两个监听都没配":      strings.Replace(good, `"http_addr": ":80",`, ``, 1),
 		"开了 HTTPS 没证书": strings.Replace(good, `"http_addr": ":80",`, `"http_addr": ":80", "https_addr": ":443",`, 1),
 		"共享目录不存在":      strings.Replace(good, quote(share), quote(filepath.Join(dir, "no-such-dir")), 1),
@@ -78,5 +77,24 @@ func TestLoadRejects(t *testing.T) {
 	}
 	if _, err := Load(filepath.Join(t.TempDir(), "missing.json")); err == nil {
 		t.Fatal("配置文件不存在应该报错")
+	}
+}
+
+// TestLoadAllowsNoPassword 密码哈希留空是允许的：表示不设密码。
+func TestLoadAllowsNoPassword(t *testing.T) {
+	dir := t.TempDir()
+	share := shareDir(t, dir)
+	for name, field := range map[string]string{
+		"不写这一项": ``,
+		"写成空串":  `, "password_hash": ""`,
+	} {
+		body := `{"root": ` + `"` + share + `", "trash": "trash", "data_dir": "data", "http_addr": ":80", "username": "cat"` + field + `}`
+		cfg, err := Load(write(t, dir, body))
+		if err != nil {
+			t.Fatalf("%s：应该能读进来，实际 %v", name, err)
+		}
+		if cfg.PasswordHash != "" {
+			t.Fatalf("%s：密码哈希应为空，实际 %q", name, cfg.PasswordHash)
+		}
 	}
 }
