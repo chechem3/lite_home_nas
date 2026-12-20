@@ -8,7 +8,7 @@ language: zh
 packages: [board]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（本地仓库，无远端，无 MR/PR）
 ---
 
 ## Why
@@ -223,3 +223,5 @@ sequenceDiagram
 5. 按 gsw-implement 的流程记录实现结果。
 
 ## Result
+
+2026-12-20：实现完成，本地快进合并到 `master`（提交 `95ae14b`，功能分支已删；本地仓库无远端仓库，无 MR/PR）。验收检查 S1–S7、G1、R1、R2 全部通过。R3（重启板子后复查）需要重启板子，待本人同意后补做，届时状态置 `Done`。实现报告：`doc/plans/records/20261220_lubancat1n_lan_fileshare_plan/implementation.md`。
