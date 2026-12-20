@@ -512,6 +512,7 @@ img {
 }
 
 /* ===== 底部导航 ===== */
+/* 只有“文件”“设置”两项：屏幕很宽时两项靠中间（每项最宽 240px），不各占一半 */
 .app-nav {
   position: fixed;
   left: 0;
@@ -522,6 +523,7 @@ img {
   background: var(--card);
   border-top: 1px solid var(--border);
   display: flex;
+  justify-content: center;
   z-index: 40;
 }
 
@@ -531,6 +533,7 @@ img {
 
 .nav-item {
   flex: 1;
+  max-width: 240px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1109,6 +1112,7 @@ img {
     border-right: 1px solid var(--border);
     padding: 14px 10px;
     gap: 2px;
+    justify-content: flex-start;
   }
 
   .nav-brand {

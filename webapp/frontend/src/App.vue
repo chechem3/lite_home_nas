@@ -15,14 +15,12 @@ import UploadPanel from './components/UploadPanel.vue'
 import FilesView from './views/FilesView.vue'
 import InstallView from './views/InstallView.vue'
 import LoginView from './views/LoginView.vue'
-import RecentView from './views/RecentView.vue'
 import SettingsView from './views/SettingsView.vue'
-import TrashView from './views/TrashView.vue'
 
+// 应用里的各个页面。出于隐私，没有“最近”和“回收站”：网页不设密码，家里人谁打开都能看到，
+// 这两个页面会把各个文件夹里的文件名列在一起
 const VIEWS: Record<Exclude<RouteName, 'login'>, Component> = {
   files: FilesView,
-  recent: RecentView,
-  trash: TrashView,
   settings: SettingsView,
   install: InstallView,
 }

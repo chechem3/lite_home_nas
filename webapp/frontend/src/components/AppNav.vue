@@ -10,10 +10,9 @@ interface NavItem {
   icon: IconName
 }
 
+// 底部只有“文件”和“设置”两项。“最近”和“回收站”出于隐私去掉了。
 const items: NavItem[] = [
   { name: 'files', label: '文件', icon: 'folder' },
-  { name: 'recent', label: '最近', icon: 'clock' },
-  { name: 'trash', label: '回收站', icon: 'trash' },
   { name: 'settings', label: '设置', icon: 'sliders' },
 ]
 

@@ -1,4 +1,4 @@
-import type { DeleteResult, Entry, ListResult, RecentResult, RenameResult, SearchResult, Usage } from '../types'
+import type { Entry, ListResult, RenameResult, SearchResult, Usage } from '../types'
 import type { SortKey, SortOrder } from '../utils/sort'
 import { encodePath } from '../utils/path'
 import { request } from './http'
@@ -15,11 +15,6 @@ export function fsList(path: string, sort?: SortKey, order?: SortOrder): Promise
 export function fsSearch(q: string, path = '', limit = 200): Promise<SearchResult> {
   const url = '/api/fs/search?q=' + encodeURIComponent(q) + '&path=' + encodePath(path) + '&limit=' + String(limit)
   return request<SearchResult>(url)
-}
-
-/** 最近修改的文件（从新到旧，只有文件） */
-export function fsRecent(limit = 100): Promise<RecentResult> {
-  return request<RecentResult>('/api/fs/recent?limit=' + String(limit))
 }
 
 /** 存储空间用量 */
@@ -52,9 +47,12 @@ export function fsCopy(paths: string[], dest: string): Promise<void> {
   return request<void>('/api/fs/copy', { method: 'POST', body: { paths, dest }, emptyOk: true })
 }
 
-/** 删除（进回收站） */
-export function fsDelete(paths: string[]): Promise<DeleteResult> {
-  return request<DeleteResult>('/api/fs/delete', { method: 'POST', body: { paths } })
+/**
+ * 删除（文件或文件夹，文件夹连里面的内容一起）。没有回收站，删掉就找不回来。
+ * 文件夹里的文件还有程序开着时会暂时删不掉：后端回 409，提示稍后再试
+ */
+export function fsDelete(paths: string[]): Promise<void> {
+  return request<void>('/api/fs/delete', { method: 'POST', body: { paths }, emptyOk: true })
 }
 
 /** 文本预览（前 256KB；二进制文件会报错） */

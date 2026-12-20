@@ -1,12 +1,13 @@
 /**
  * 极简 hash 路由：
- *   #/login  #/files/<逐段编码路径>  #/recent  #/trash  #/settings  #/install
+ *   #/login  #/files/<逐段编码路径>  #/settings  #/install
  * 路径逐段 encodeURIComponent 后用 / 连接；根目录没有附加段。
+ * 以前的 #/recent、#/trash 两个页面出于隐私去掉了；老地址打开时落到文件页。
  */
 import { reactive } from 'vue'
 import { decodePath, encodePath } from '../utils/path'
 
-export type RouteName = 'login' | 'files' | 'recent' | 'trash' | 'settings' | 'install'
+export type RouteName = 'login' | 'files' | 'settings' | 'install'
 
 export interface AppState {
   name: RouteName
@@ -14,7 +15,7 @@ export interface AppState {
   path: string
 }
 
-/** 解析 location.hash；无法识别时落到文件页根目录 */
+/** 解析 location.hash；无法识别（包括去掉的老地址）时落到文件页根目录 */
 export function parseHash(hash: string): AppState {
   let h = hash.startsWith('#') ? hash.slice(1) : hash
   if (h !== '' && !h.startsWith('/')) h = '/' + h
@@ -23,10 +24,6 @@ export function parseHash(hash: string): AppState {
   switch (head) {
     case 'login':
       return { name: 'login', path: '' }
-    case 'recent':
-      return { name: 'recent', path: '' }
-    case 'trash':
-      return { name: 'trash', path: '' }
     case 'settings':
       return { name: 'settings', path: '' }
     case 'install':

@@ -40,6 +40,7 @@ const selectMode = computed(() => selection.value.size > 0)
 // 客户端统一排序：文件夹始终在前，排序键/方向变化时无需重新请求
 const visible = computed(() => sortEntries(entries.value, settings.sort, settings.order))
 const selectedPaths = computed(() => Array.from(selection.value))
+const selectedEntries = computed(() => entries.value.filter((e) => selection.value.has(e.path)))
 
 async function load(): Promise<void> {
   if (route.name !== 'files') return
@@ -48,6 +49,12 @@ async function load(): Promise<void> {
   try {
     const r = await fsList(dirPath.value)
     entries.value = r.entries
+    // 刷新以后把已经不存在的条目从多选里去掉（比如删到一半失败了：删掉的不再占着，剩下的还选着）
+    if (selection.value.size > 0) {
+      const still = new Set(r.entries.map((e) => e.path))
+      const kept = new Set([...selection.value].filter((p) => still.has(p)))
+      if (kept.size !== selection.value.size) selection.value = kept
+    }
   } catch (e) {
     errorText.value = errMsg(e)
   } finally {
@@ -198,27 +205,29 @@ async function doCopy(paths: string[]): Promise<void> {
   }
 }
 
-async function deleteEntries(paths: string[]): Promise<void> {
-  const n = paths.length
-  const firstName = baseName(paths[0] ?? '')
-  const ok = await confirmDialog({
-    title: '删除',
-    message:
-      n > 1
-        ? `确定删除这 ${n} 项吗？删除后可在回收站恢复。`
-        : `确定删除「${firstName}」吗？删除后可在回收站恢复。`,
-    danger: true,
-    confirmText: '删除',
-  })
+function confirmDeleteText(items: Entry[]): string {
+  if (items.length === 1) {
+    const e = items[0]
+    if (e.type === 'dir') return `确定删除文件夹「${e.name}」和里面的全部内容吗？删除后无法恢复。`
+    return `确定删除「${e.name}」吗？删除后无法恢复。`
+  }
+  return `确定删除这 ${items.length} 项吗？删除后无法恢复。`
+}
+
+/** 删除就是直接删除，没有回收站：删什么都只确认一次，确认框里写明无法恢复 */
+async function deleteEntries(items: Entry[]): Promise<void> {
+  if (items.length === 0) return
+  const ok = await confirmDialog({ title: '删除', message: confirmDeleteText(items), danger: true, confirmText: '删除' })
   if (!ok) return
   try {
-    await fsDelete(paths)
-    toast('已删除，可在回收站恢复', 'success')
+    await fsDelete(items.map((e) => e.path))
+    toast(items.length > 1 ? `已删除 ${items.length} 项` : '已删除', 'success')
     exitSelect()
-    void load()
   } catch (err) {
+    // 多项删到一半失败时，前面删掉的已经不在了：照样刷新列表，剩下的还选着，可以再试
     toast(errMsg(err), 'error')
   }
+  void load()
 }
 
 function showDetails(e: Entry): void {
@@ -273,7 +282,7 @@ function onMenuAction(key: string): void {
   else if (key === 'move') void doMove([e.path])
   else if (key === 'copy') void doCopy([e.path])
   else if (key === 'detail') showDetails(e)
-  else if (key === 'delete') void deleteEntries([e.path])
+  else if (key === 'delete') void deleteEntries([e])
 }
 
 /* ---------- 顶部更多菜单 / FAB ---------- */
@@ -493,7 +502,7 @@ function goParent(): void {
       <button class="sel-action" data-testid="act-download" @click="downloadSelection">
         <Icon name="download" :size="21" /><span>下载</span>
       </button>
-      <button class="sel-action danger" data-testid="act-delete" @click="deleteEntries(selectedPaths)">
+      <button class="sel-action danger" data-testid="act-delete" @click="deleteEntries(selectedEntries)">
         <Icon name="trash" :size="21" /><span>删除</span>
       </button>
       <button class="sel-action" :disabled="!canRename" data-testid="act-rename" @click="renameSelected">

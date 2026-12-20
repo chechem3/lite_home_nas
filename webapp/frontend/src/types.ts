@@ -22,12 +22,6 @@ export interface SearchResult {
   complete?: boolean
 }
 
-export interface RecentResult {
-  entries: Entry[]
-  /** false：时间到了没看完，只是最近改动过的一部分文件夹里的文件 */
-  complete?: boolean
-}
-
 export interface Usage {
   available: boolean
   total: number
@@ -38,25 +32,4 @@ export interface Usage {
 export interface RenameResult {
   path: string
   entry: Entry
-}
-
-export interface DeleteResult {
-  ids: string[]
-}
-
-export interface TrashEntry {
-  id: string
-  name: string
-  path: string
-  deletedAt: string
-  isDir: boolean
-  size: number
-}
-
-export interface TrashListResult {
-  entries: TrashEntry[]
-}
-
-export interface RestoreResult {
-  paths: string[]
 }

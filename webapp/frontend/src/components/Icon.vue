@@ -2,7 +2,6 @@
 /** 内联 SVG 线性图标集合（stroke 风格，个别使用填充） */
 export type IconName =
   | 'folder'
-  | 'clock'
   | 'trash'
   | 'sliders'
   | 'search'
@@ -23,7 +22,6 @@ export type IconName =
   | 'info'
   | 'grid'
   | 'list'
-  | 'restore'
   | 'cloud'
   | 'shield'
   | 'lock'
@@ -34,7 +32,6 @@ export type IconName =
 const PATHS: Record<IconName, string> = {
   folder:
     'M3.5 7.5a2 2 0 0 1 2-2h4.2l1.8 2h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z',
-  clock: 'M12 3.8a8.2 8.2 0 1 1 0 16.4 8.2 8.2 0 0 1 0-16.4zM12 7.8V12l3 2.2',
   trash:
     'M4.5 6.5h15M9.5 6.5v-1a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5v1M6.5 6.5l.9 12.1a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.1M10 10.5v6M14 10.5v6',
   sliders:
@@ -60,7 +57,6 @@ const PATHS: Record<IconName, string> = {
   info: 'M12 3.8a8.2 8.2 0 1 1 0 16.4 8.2 8.2 0 0 1 0-16.4zM12 11v5M12 7.8v.01',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
   list: 'M8.5 6.5h11M8.5 12h11M8.5 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
-  restore: 'M4.5 5v4.7h4.7M5.2 9.7A7.7 7.7 0 1 0 12 4.3',
   cloud:
     'M7 18.5h9.5a4 4 0 0 0 .7-7.95A6.2 6.2 0 0 0 5.1 9.2 4.3 4.3 0 0 0 7 18.5z',
   shield: 'M12 3.5l7 2.8v5.6c0 4.3-2.9 7.2-7 8.6-4.1-1.4-7-4.3-7-8.6V6.3z',

@@ -10,10 +10,14 @@ describe('parseHash', () => {
 
   it('解析各固定路由', () => {
     expect(parseHash('#/login')).toEqual({ name: 'login', path: '' })
-    expect(parseHash('#/recent')).toEqual({ name: 'recent', path: '' })
-    expect(parseHash('#/trash')).toEqual({ name: 'trash', path: '' })
     expect(parseHash('#/settings')).toEqual({ name: 'settings', path: '' })
     expect(parseHash('#/install')).toEqual({ name: 'install', path: '' })
+  })
+
+  it('去掉的“最近”“回收站”的老地址落到文件页根目录', () => {
+    for (const hash of ['#/recent', '#/trash', '#/recent/x', '#/TRASH']) {
+      expect(parseHash(hash)).toEqual({ name: 'files', path: '' })
+    }
   })
 
   it('解析文件页路径（逐段解码）', () => {
