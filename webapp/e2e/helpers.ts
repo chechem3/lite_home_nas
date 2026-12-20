@@ -53,6 +53,30 @@ export class NasApi {
     if (res.status() !== 200) throw new Error(`upload 失败: HTTP ${res.status()}`)
   }
 
+  /** 用新内容替换一个已经有的文件（模拟“别处改了它”） */
+  async overwrite(dir: string, name: string, body: Buffer): Promise<void> {
+    const uid = 'apitest' + makeStamp().slice(0, 8)
+    const res = await this.ctx.put(
+      '/api/upload?path=' + encodePath(dir) + '&name=' + encodeURIComponent(name) + '&uid=' + uid + '&offset=0&done=1&overwrite=1',
+      { data: body, headers: { 'Content-Type': 'application/octet-stream' } }
+    )
+    if (res.status() !== 200) throw new Error(`overwrite 失败: HTTP ${res.status()}`)
+  }
+
+  /** 新建空文件。同名已经存在时回 409 */
+  async create(dir: string, name: string): Promise<{ status: number; entry?: Entry }> {
+    const res = await this.ctx.post('/api/fs/create', { data: { path: dir, name } })
+    if (res.status() !== 200) return { status: res.status() }
+    return { status: 200, entry: (await res.json()) as Entry }
+  }
+
+  /** 保存文本。带了 mtime（开始编辑时文件的修改时间）而文件在那之后被别处改过了，回 409 */
+  async saveText(path: string, text: string, mtime?: string): Promise<{ status: number; entry?: Entry }> {
+    const res = await this.ctx.put('/api/text', { data: mtime === undefined ? { path, text } : { path, text, mtime } })
+    if (res.status() !== 200) return { status: res.status() }
+    return { status: 200, entry: (await res.json()) as Entry }
+  }
+
   async meta(path: string): Promise<{ status: number; entry?: Entry }> {
     const res = await this.ctx.get('/api/fs/meta?path=' + encodePath(path))
     if (res.status() !== 200) return { status: res.status() }
