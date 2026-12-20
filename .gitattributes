@@ -1,6 +1,4 @@
-# 部署到板子的脚本和配置必须用 LF 换行：Git Bash 里编辑后带着 CRLF 上板，脚本会报 "$'\r': command not found"
-*.sh text eol=lf
-board/files/* text eol=lf
-# Web 应用的源码统一用 LF；图标是二进制，不做换行转换
-webapp/** text=auto eol=lf
+# 仓库里的文本文件一律 LF：部署到板子的脚本带着 CRLF 会报 "$'\r': command not found"，
+# 在 Windows 上检出时也保持 LF，免得两边不一致。
+* text=auto eol=lf
 *.png binary
