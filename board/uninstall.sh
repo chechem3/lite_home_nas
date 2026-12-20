@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置），
-# 最后取消网口限速（如果装过）。
+# 板端：回滚本仓库部署的东西——先停用 Web 应用，再回滚文件共享（停用服务、移除共享配置）。
 # 共享目录 /srv/nas/share 和里面的文件、已安装的软件包、用户组 nas 都保留。
 # Web 应用的程序、配置、证书、运行账号和缩略图缓存也都保留，再部署时直接可用。
+# 网口限速（board/apply.sh net-100m）是这块板子网络的固定设置，不是网盘的一部分，回滚时不动它。
 #
 # 用法：由电脑端的 board/apply.sh uninstall 调用，或在板子上 sudo -n bash uninstall.sh。
 set -euo pipefail
@@ -58,13 +58,8 @@ if [ "$samba_was" = 1 ]; then
   rolled '文件共享已停止并取消开机自启，共享配置已移除'
 fi
 
-# 网口限速（board/apply.sh net-100m 装的）也一并取消：放到最后，改它会打断网络一小会儿
-link_hook=/etc/NetworkManager/dispatcher.d/50-nas-link-speed
-if [ -f "$link_hook" ]; then
-  bash "$(dirname "$0")/20-link.sh" auto
-  rolled '网口限速已取消'
-  echo '板子的网口在千兆下还丢包的话（SSH、apt 很慢），可以单独把限速装回来：board/apply.sh net-100m。'
-fi
-
 echo "已回滚：${rolled_back:-没有需要回滚的东西}。"
 echo '共享目录 /srv/nas/share 和里面的文件、已安装的软件包都保留。'
+if [ -f /etc/NetworkManager/dispatcher.d/50-nas-link-speed ]; then
+  echo '网口限速保持不变（要取消：board/apply.sh net-auto）。'
+fi

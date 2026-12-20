@@ -4,7 +4,7 @@
 # 用法（在仓库的任何位置都可以执行）：
 #   board/apply.sh samba       部署文件共享（第一次会在板子上装 git、建好仓库副本）
 #   board/apply.sh webapp      部署 Web 应用（先运行 webapp/build.sh 编译出板子上用的程序）
-#   board/apply.sh net-100m    网口限速：只让板子的网口协商到 100Mbps（千兆下丢包严重时用）
+#   board/apply.sh net-100m    网口限速：让板子的网口只协商到 100Mbps（这块板子用千兆会丢包）
 #   board/apply.sh net-auto    取消网口限速，恢复千兆自适应
 #   board/apply.sh uninstall   回滚：先停用 Web 应用，再回滚文件共享
 #
