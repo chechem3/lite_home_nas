@@ -8,7 +8,7 @@ language: zh
 packages: [webapp, board]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（本地仓库，无远端，无 MR/PR）
 ---
 
 ## Why
@@ -290,3 +290,7 @@ sequenceDiagram
 7. 写 `webapp/README.md` 和 `board/README.md` 的 Web 应用章节；写实现报告。
 
 ## Result
+
+2026-12-20：实现完成，本地快进合并到 `master`（提交 `6fd3992`，功能分支已删；本地仓库无远端仓库，无 MR/PR）。板子上运行的版本是 `cfd83d1.202612201802`。验收检查 W1–W14、T1–T4、R1、R2 全部通过（W1–W14 共 51 项，端到端测试在本机和板子上各 49 个通过、1 个跳过）。R3（重启板子后复查）需要重启板子，待本人同意后补做，届时状态置 `Done`。
+
+计划之外：验收时查出板子的网口在千兆下丢包 15%～25%（下载只有几十 KB/s），加了部署步骤 `board/apply.sh net-100m` 把网口限速到 100Mbps（约 11MB/s，零重传）作为临时措施；换网线或路由器端口后用 `net-auto` 恢复。手机上“安装应用”和装 CA 证书还没有真机验证。实现报告：`doc/plans/records/20261220_lubancat1n_webapp_plan/implementation.md`。

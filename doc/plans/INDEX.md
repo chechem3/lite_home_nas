@@ -5,4 +5,4 @@
 | [lubancat1n_nas_flash](records/20261220_lubancat1n_nas_flash.md) | 野火鲁班猫 1N（RK3566）：刷写工具、刷写方式与官方 SDK/镜像调研 | Done | 要落地就用 gsw-plan |
 | [lubancat1n_nas_software](records/20261220_lubancat1n_nas_software.md) | 野火鲁班猫 1N 家庭网盘（局域网 NAS）软件选型调研 | Done | 要落地就用 gsw-plan（先解决 USB 硬盘掉线） |
 | [lubancat1n_lan_fileshare](records/20261220_lubancat1n_lan_fileshare.md) | 野火鲁班猫 1N：局域网文件共享（eMMC 起步） | Locked | 已实现并本地合并；R3 重启验证（待本人同意）通过后置 Done |
-| [lubancat1n_webapp](records/20261220_lubancat1n_webapp.md) | 鲁班猫家庭网盘 Web 应用：对标主流网盘、可添加到手机主屏幕 | Locked | gsw-implement |
+| [lubancat1n_webapp](records/20261220_lubancat1n_webapp.md) | 鲁班猫家庭网盘 Web 应用：对标主流网盘、可添加到手机主屏幕 | Locked | 已实现并本地合并；R3 重启验证（待本人同意）通过后置 Done |
