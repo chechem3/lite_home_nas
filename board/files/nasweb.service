@@ -1,0 +1,24 @@
+[Unit]
+Description=家庭网盘 Web 应用（nasweb）
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/nasweb -config /etc/nasweb/config.json
+# 用专门的账号运行，加入 nas 组：和 Samba 读写同一个目录，新建文件的权限一致
+User=nasweb
+Group=nas
+UMask=0002
+# 绑定 80、443 这两个 privileged 端口需要的能力；除了它，不给别的特权
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=2
+# 收紧服务能碰到的东西：除了下面列出的目录，文件系统只读
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/nas/share /srv/nas/.trash /var/lib/nasweb
+
+[Install]
+WantedBy=multi-user.target

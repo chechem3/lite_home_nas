@@ -1,0 +1,12 @@
+{
+  "root": "@@ROOT@@",
+  "trash": "@@TRASH@@",
+  "data_dir": "@@DATA_DIR@@",
+  "http_addr": "@@HTTP_ADDR@@",
+  "https_addr": "@@HTTPS_ADDR@@",
+  "cert_file": "@@CERT_FILE@@",
+  "key_file": "@@KEY_FILE@@",
+  "ca_file": "@@CA_FILE@@",
+  "username": "@@USERNAME@@",
+  "password_hash": "@@PASSWORD_HASH@@"
+}

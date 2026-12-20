@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# 电脑端入口：把仓库的当前提交同步到板子，并在板子上执行一个部署脚本。
+# 电脑端入口：把仓库的当前提交同步到板子，再在板子上执行一个部署步骤。
 #
 # 用法（在仓库的任何位置都可以执行）：
 #   board/apply.sh samba       部署文件共享（第一次会在板子上装 git、建好仓库副本）
-#   board/apply.sh uninstall   回滚文件共享
+#   board/apply.sh webapp      部署 Web 应用（先运行 webapp/build.sh 编译出板子上用的程序）
+#   board/apply.sh uninstall   回滚：先停用 Web 应用，再回滚文件共享
 #
 # 板子的地址和密码放在 board/board.env（不进 git），照 board.env.example 填写。
 # 只有已经提交的内容会被部署，没提交的改动不会上板。
+# Web 应用的可执行文件是编译出来的，不进 git，部署时用 scp 传到板子。
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,9 +16,10 @@ step=${1:-}
 
 case "$step" in
   samba) script_name=10-samba.sh ;;
+  webapp) script_name=30-webapp.sh ;;
   uninstall) script_name=uninstall.sh ;;
   *)
-    echo '用法：board/apply.sh <samba|uninstall>' >&2
+    echo '用法：board/apply.sh <samba|webapp|uninstall>' >&2
     exit 2
     ;;
 esac
@@ -29,7 +32,8 @@ fi
 # shellcheck source=board.env
 . "$env_file"
 : "${BOARD_HOST:?board.env 里缺少 BOARD_HOST}" "${BOARD_USER:?board.env 里缺少 BOARD_USER}"
-if [ "$step" = samba ]; then
+if [ "$step" != uninstall ]; then
+  # Web 应用的登录密码沿用共享密码：家里只用记一套
   : "${SMB_USER:?board.env 里缺少 SMB_USER}" "${SMB_PASSWORD:?board.env 里缺少 SMB_PASSWORD}"
 fi
 
@@ -93,19 +97,41 @@ fi
 REMOTE
 }
 
+# webapp 的可执行文件是电脑上交叉编译出来的，不在 git 里：用 scp 传到板子上 cat 的家目录
+upload_binary() {
+  local artifact="$root/webapp/dist/nasweb-linux-arm64"
+  if [ ! -f "$artifact" ] || [ ! -f "$artifact.sha256" ]; then
+    echo "缺少 $artifact：请先运行 webapp/build.sh。" >&2
+    exit 1
+  fi
+  echo '==> 上传 webapp/dist/nasweb-linux-arm64 到板子'
+  board_ssh 'mkdir -p "$HOME/nasweb-upload"'
+  scp -q -o ConnectTimeout=10 "$artifact" "$BOARD_USER@$BOARD_HOST:nasweb-upload/nasweb.new"
+}
+
 run_step() {
   local script="\$HOME/$work/board/$script_name"
   echo "==> 在板子上执行 board/$script_name"
-  if [ "$step" = samba ]; then
-    # 共享账号和密码经标准输入送进板端脚本：不落到板子的文件里，也不出现在命令行里
-    printf 'SMB_USER=%q\nSMB_PASSWORD=%q\n' "$SMB_USER" "$SMB_PASSWORD" \
-      | board_ssh "sudo -n bash \"$script\""
-  else
-    board_ssh "sudo -n bash \"$script\"" < /dev/null
-  fi
+  case "$step" in
+    samba)
+      # 共享账号和密码经标准输入送进板端脚本：不落到板子的文件里，也不出现在命令行里
+      printf 'SMB_USER=%q\nSMB_PASSWORD=%q\n' "$SMB_USER" "$SMB_PASSWORD" \
+        | board_ssh "sudo -n bash \"$script\""
+      ;;
+    webapp)
+      # 登录密码（沿用共享密码）和程序校验值同样经标准输入送入；程序文件的路径用参数给出
+      printf 'WEB_USER=%q\nWEB_PASSWORD=%q\nNASWEB_SHA256=%q\n' "$SMB_USER" "$SMB_PASSWORD" \
+        "$(tr -d '\r\n' < "$root/webapp/dist/nasweb-linux-arm64.sha256")" \
+        | board_ssh "sudo -n bash \"$script\" \"\$HOME/nasweb-upload/nasweb.new\""
+      ;;
+    *)
+      board_ssh "sudo -n bash \"$script\"" < /dev/null
+      ;;
+  esac
 }
 
 ensure_repo
 sync_repo
+[ "$step" = webapp ] && upload_binary
 run_step
 echo "==> $step 执行完毕。验收方法见 board/README.md。"
