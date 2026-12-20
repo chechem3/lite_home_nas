@@ -1,0 +1,3 @@
+# 部署到板子的脚本和配置必须用 LF 换行：Git Bash 里编辑后带着 CRLF 上板，脚本会报 "$'\r': command not found"
+*.sh text eol=lf
+board/files/* text eol=lf
