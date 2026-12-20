@@ -1,0 +1,137 @@
+# 家庭网盘 Web 应用（nasweb）
+
+鲁班猫 1N 上家庭网盘的网页应用：手机优先的界面，功能对标主流网盘（浏览、搜索、上传、下载打包、图片视频文本预览、回收站），可以添加到手机主屏幕当独立应用用。它和 Samba 文件共享读写同一个目录 `/srv/nas/share`。
+
+为什么做、方案怎么定的见[计划](../doc/plans/records/20261220_lubancat1n_webapp.md)；实现过程和测试结果见[实现报告](../doc/plans/records/20261220_lubancat1n_webapp_plan/implementation.md)。怎么部署到板子、怎么在手机上安装见 [board/README.md](../board/README.md)。
+
+## 组成
+
+一个 Go 程序，内嵌编译好的前端，板上零依赖。
+
+| 目录 | 内容 |
+|---|---|
+| `cmd/nasweb/` | 入口：读配置起服务；子命令 `hash`、`verify` |
+| `internal/config/` | 读并校验配置文件 |
+| `internal/auth/` | 密码核对、会话、登录限速 |
+| `internal/fsx/` | 文件操作：路径安全、列目录、搜索、最近、新建/改名/移动/复制、回收站、断点上传、空间 |
+| `internal/thumbs/` | 缩略图（含 EXIF 方向）与磁盘缓存 |
+| `internal/api/` | HTTP 接口 |
+| `internal/server/` | 路由、HTTP 和 HTTPS 监听 |
+| `internal/web/` | 嵌入前端产物并托管（`dist/` 不进 git，只留占位文件） |
+| `icons/gen.go` | 画 PWA 图标的小程序 |
+| `frontend/` | Vue 3 + TypeScript 前端；`public/` 里有清单和 Service Worker |
+| `e2e/` | Playwright 端到端测试 |
+| `build.sh` | 一条命令：图标 → 前端 → 测试 → 编译 |
+
+第三方依赖只有两个：Go 这边是 `golang.org/x/image`（放在 `vendor/`），前端这边是 Vue。路由、Service Worker、图标都是自己写的少量代码，没有再引入库。
+
+## 在电脑上构建
+
+需要 Go 1.27 和 Node.js 22（带 npm）。`build.sh` 找不到 PATH 里的 Go 时，会去用户目录下的 `Programs/Go` 找，不改系统设置。
+
+```bash
+webapp/build.sh               # 完整构建：前端、全部测试、编译
+webapp/build.sh --skip-tests  # 不跑测试
+webapp/build.sh --go-only     # 前端没改时不重新构建前端
+```
+
+产物在 `webapp/dist/`：`nasweb-linux-arm64`（放到板子上的，带 `.sha256`）和 `nasweb-local.exe`（电脑本机跑的，端到端测试用它）。版本号是“提交号.时间戳”，工作区不干净时带 `.dirty`。
+
+第一次之前要在 `frontend/` 和 `e2e/` 里各执行一次 `npm ci` 装依赖（`build.sh` 只会自动装 `frontend/` 的）。
+
+## 在电脑上运行和调试
+
+```bash
+# 1. 起一个后端：共享目录和回收站随便指两个文件夹，密码哈希用 hash 子命令算
+mkdir -p /tmp/nas/{root,trash,data}
+printf '%s\n' 'my-password' | webapp/dist/nasweb-local.exe hash
+# 把输出的哈希填进配置
+cat > /tmp/nas/config.json <<'EOF'
+{
+  "root": "C:/Users/me/AppData/Local/Temp/nas/root",
+  "trash": "C:/Users/me/AppData/Local/Temp/nas/trash",
+  "data_dir": "C:/Users/me/AppData/Local/Temp/nas/data",
+  "http_addr": "127.0.0.1:18080",
+  "username": "cat",
+  "password_hash": "这里填 hash 的输出"
+}
+EOF
+webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
+```
+
+然后打开 <http://127.0.0.1:18080>。不配证书就只开 HTTP；配了 `https_addr`、`cert_file`、`key_file` 才开 HTTPS。
+
+配置文件的字段（相对路径按配置文件所在的目录补全）：
+
+| 字段 | 说明 |
+|---|---|
+| `root` | 共享目录（必填） |
+| `trash` | 回收站目录，和 `root` 在同一个分区，删除就是改名（必填） |
+| `data_dir` | 缩略图缓存和会话记录（必填） |
+| `http_addr` / `https_addr` | 监听地址，如 `:80`、`:443`；为空就不开，两个至少配一个 |
+| `cert_file` / `key_file` / `ca_file` | 服务器证书、私钥、CA 证书；开 HTTPS 时前两个必填 |
+| `username` | 账号名，只用于显示（必填） |
+| `password_hash` | 密码的哈希，由 `nasweb hash` 生成；板上不存明文密码（必填） |
+
+子命令：`nasweb hash` 从标准输入读密码、输出哈希；`nasweb verify <哈希>` 从标准输入读密码、核对哈希（退出码 0 一致、1 不一致），部署脚本用它判断密码有没有变。
+
+改前端时用热更新：先按上面的方法起后端（监听 `127.0.0.1:18080`），再 `cd frontend && npm run dev`，打开 Vite 打印的地址，`/api` 和 `/ca.crt` 会转发给后端。后端不在 18080 时用 `NASWEB_API_PORT` 指定端口。
+
+## 测试
+
+| 层 | 命令 | 覆盖 |
+|---|---|---|
+| Go | `cd webapp && go vet ./... && go test ./...` | 路径安全、每个文件操作、回收站、断点上传、密码和会话、限速、缩略图和 EXIF 方向、接口整流程、HTTP/HTTPS 监听 |
+| 前端 | `cd webapp/frontend && npm run test && npm run typecheck` | 路由、路径编码、上传计划、文件类型判断、格式化、组件和几个页面 |
+| 端到端（本机） | 先 `webapp/build.sh`，再 `cd webapp/frontend && npm run test:e2e` | 用系统里的 Edge 在手机和桌面两种视口下走一遍登录、浏览、新建、改名、移动、上传（含分片）、多选、预览、下载、回收站、各页面和 PWA 资源 |
+| 端到端（板子） | `cd webapp/e2e && E2E_BASE_URL=https://192.168.31.98 E2E_PASSWORD=<密码> npm test` | 同上，打的是板子上的真实部署 |
+
+端到端测试在本机启动的是编译好的 `nasweb-local.exe`（临时目录、独立端口），测的和板子上跑的是同一个程序，所以前端改了要先重新构建。测试只在根目录下自己建的 `e2e-<戳>` 文件夹里写东西，结束时删掉并清掉它在回收站里的条目。需要电脑上有 Edge；没有的话把 `e2e/playwright.config.ts` 里的 `channel` 去掉，并执行 `npx playwright install chromium`。
+
+## 接口
+
+都在 `/api/` 下，除注明外都要登录（会话 Cookie `nasweb_session`）。路径参数是相对共享目录的斜杠分隔路径，每一段单独做 URL 编码；空串是根目录。错误统一是 `{"error","message"}`：400 参数或路径不合法、401 没登录或密码错、404 不存在、409 冲突、500。
+
+| 方法与路径 | 入参 | 出参 | 说明 |
+|---|---|---|---|
+| `GET /api/health` | — | `{"ok":true}` | 不用登录 |
+| `GET /ca.crt` | — | CA 证书 | 不用登录；手机装证书用 |
+| `POST /api/login` | JSON `{"password"}` | `204` + 会话 Cookie | 同一地址连续失败 5 次后，每次要等 1–5 秒（`429`，带 `Retry-After`） |
+| `POST /api/logout` | — | `204` | — |
+| `GET /api/me` | — | `{"user","https","version"}` | 当前登录状态 |
+| `GET /api/fs/list` | `path`、`sort=name\|mtime\|size`、`order=asc\|desc` | `{path, entries[]}` | 列目录，文件夹在前 |
+| `GET /api/fs/search` | `q`、`path`（可选）、`limit` | `{entries[]}`（带 `path`） | 按文件名递归搜索，不分大小写；最多 5 秒、500 条（上限 1000） |
+| `GET /api/fs/recent` | `limit` | `{entries[]}` | 最近修改的文件，从新到旧；默认 100 条 |
+| `GET /api/fs/usage` | — | `{total, used, free}` | 共享目录所在分区的空间 |
+| `GET /api/fs/meta` | `path` | 条目 | 单个条目 |
+| `POST /api/fs/mkdir` | `{path, name}` | 条目 | 新建文件夹，`name` 可以含子路径 |
+| `POST /api/fs/rename` | `{path, name}` | `{path, entry}` | 重命名 |
+| `POST /api/fs/move` | `{paths[], dest}` | — | 移动；跨分区时复制后删除 |
+| `POST /api/fs/copy` | `{paths[], dest}` | — | 递归复制，重名自动改名 |
+| `POST /api/fs/delete` | `{paths[]}` | `{ids[]}` | 移入回收站 |
+| `GET /api/trash/list` | — | `{entries[]}` | 带原路径、删除时间 |
+| `POST /api/trash/restore` | `{ids[]}` | `{paths[]}` | 恢复；原名被占用时自动改名 |
+| `POST /api/trash/delete` | `{ids[]}` | — | 彻底删除 |
+| `POST /api/trash/empty` | — | — | 清空回收站 |
+| `PUT /api/upload` | `path`、`name`、`uid`、`offset`、`done`、`overwrite`；请求体是这一片的内容 | 没传完：`{"partSize"}`；传完：条目 | 分片上传，见下 |
+| `GET /api/upload/status` | `path`、`name`、`uid` | `{"partSize"}` | 续传前查已经传了多少 |
+| `DELETE /api/upload` | `path`、`name`、`uid` | `204` | 放弃上传，删掉临时文件 |
+| `GET /api/raw` | `path`、`download=1`（可选） | 文件内容，支持 `Range` | 预览或下载；网页能执行的内容（HTML、SVG 等）一律按附件下载 |
+| `GET /api/zip` | `paths[]`（也接受 `paths`） | zip 流 | 打包下载，边压边传 |
+| `GET /api/thumb` | `path`、`size` | JPEG | 缩略图；不是图片返回 `415` |
+| `GET /api/text` | `path` | `{text, truncated}` | 文本预览，前 256KB |
+
+条目：`{"name","path","type":"dir"|"file","size","mtime"}`，`mtime` 是 RFC3339 时间。
+
+**上传**：每个文件带一个自己生成的 `uid`，内容先写进 `.名字.uid.part` 临时文件。`offset` 是这一片在文件里的起始位置，和服务端已有的长度不一致返回 `409`（说明中间漏了一片），要先用 `/api/upload/status` 查一下。`done=1` 表示传完了，服务端把临时文件改名成正式文件。重名时默认自动改名，`overwrite=1` 才覆盖。请求头 `X-Mtime` 可以带上文件的修改时间（毫秒时间戳），用来保留手机拍的照片原来的时间。
+
+**路径安全**：拒绝空段、`.`、`..`、含斜杠或空字节的段，解析后必须落在共享目录（或回收站）之内，符号链接指向外面也不行。越界一律 `400`。
+
+## 设计要点
+
+- **密码和会话**：密码用 PBKDF2-HMAC-SHA256（21 万次）存哈希。会话是随机 32 字节，哈希后存在 `data_dir/sessions.json`，30 天过期，重启服务也还在。Cookie 是 HttpOnly，HTTPS 下加 Secure。
+- **和 Samba 的互通**：新建的文件权限 `0664`、属组 `nas`（由 systemd 的 `UMask=0002` 和服务账号的属组保证），Samba 那边同组可写。回收站在共享目录外面，Samba 看不到。
+- **缩略图**：按“路径、修改时间、尺寸”算缓存键存成 JPEG，源文件变了自动失效；读 EXIF 方向把照片转正；同时最多生成 2 张，不拖慢浏览。
+- **前端路由**：hash 路由（`#/files/<路径>`、`#/recent`、`#/trash`、`#/settings`、`#/install`、`#/login`），路径逐段编码。实现是 `src/router/index.ts` 里不到一百行的代码，没有引入 Vue Router——只需要六个固定页面加一个路径参数。
+- **Service Worker**：手写的，约一百行。打开页面先走网络、断了用缓存的外壳；带哈希文件名的脚本和样式直接用缓存；接口永远走网络。缓存名带构建版本（`scripts/version-sw.mjs` 在构建最后写入），前端更新后新版本激活时清掉旧缓存。
+- **可安装（PWA）**：手写的清单（名字、192/512/maskable 图标、`display: standalone`）加上 Service Worker。安卓上 Chrome 要求 HTTPS，所以手机要先装板子的 CA 证书再改用 `https://` 访问，应用里的“安装与证书”页面有分步指引。
