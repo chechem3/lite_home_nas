@@ -125,21 +125,29 @@ export class NasApi {
     return json.text
   }
 
-  async me(): Promise<{ user: string; https: boolean; version: string }> {
+  async me(): Promise<{ user: string; https: boolean; version: string; password?: boolean }> {
     const res = await this.ctx.get('/api/me')
     expect(res.status()).toBe(200)
-    return (await res.json()) as { user: string; https: boolean; version: string }
+    return (await res.json()) as { user: string; https: boolean; version: string; password?: boolean }
   }
 }
 
-/** 界面登录 */
+/** 服务端是否设了密码。没设时登录页、退出登录这些都不存在，只对设了密码有意义的用例要跳过 */
+export async function passwordRequired(api: NasApi): Promise<boolean> {
+  return (await api.me()).password !== false
+}
+
+/** 界面登录：设了密码就走登录页；没设密码时打开就是文件页 */
 export async function loginViaUi(page: Page): Promise<void> {
   await page.goto('/')
-  const pw = page.getByTestId('login-password')
-  await pw.waitFor({ state: 'visible', timeout: 20_000 })
-  await pw.fill(PASSWORD)
-  await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('nav-files')).toBeVisible()
+  const loginForm = page.getByTestId('login-password')
+  const files = page.getByTestId('nav-files')
+  await expect(loginForm.or(files).first()).toBeVisible({ timeout: 20_000 })
+  if (await loginForm.isVisible()) {
+    await loginForm.fill(PASSWORD)
+    await page.getByTestId('login-submit').click()
+  }
+  await expect(files).toBeVisible()
 }
 
 /** 在文件页打开某个文件夹（按名字点进去）；空文件夹显示空状态也算成功 */

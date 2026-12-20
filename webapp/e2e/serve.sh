@@ -29,10 +29,15 @@ TMP="$(mktemp -d -t nasweb-e2e-XXXXXXXX)"
 TMPWIN="$(cygpath -m "$TMP")"
 mkdir -p "$TMP/root" "$TMP/trash" "$TMP/data"
 
-HASH="$(printf '%s\n' "$PASSWORD" | "$EXE" hash | tr -d '\r\n')"
-if [ -z "$HASH" ]; then
-  echo "[serve.sh] 计算密码哈希失败" >&2
-  exit 1
+# E2E_NO_PASSWORD 设了（任意非空值）就是不设密码的运行方式，用来测“打开就能用”
+if [ -n "${E2E_NO_PASSWORD:-}" ]; then
+  HASH=""
+else
+  HASH="$(printf '%s\n' "$PASSWORD" | "$EXE" hash | tr -d '\r\n')"
+  if [ -z "$HASH" ]; then
+    echo "[serve.sh] 计算密码哈希失败" >&2
+    exit 1
+  fi
 fi
 
 CONFIG="$TMP/config.json"

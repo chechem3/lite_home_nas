@@ -82,9 +82,13 @@ function onInstall(): void {
         <div class="set-label">当前用户</div>
         <div class="set-value">{{ session.user || '—' }}</div>
       </div>
-      <div class="set-row">
+      <div v-if="session.passwordRequired" class="set-row">
         <div class="set-label">退出登录</div>
         <button class="btn" style="height: 36px; padding: 0 14px" data-testid="logout-btn" @click="doLogout">退出</button>
+      </div>
+      <div v-else class="set-row">
+        <div class="set-label">登录密码</div>
+        <div class="set-value" data-testid="settings-no-password">未设置，打开就能用</div>
       </div>
     </div>
 

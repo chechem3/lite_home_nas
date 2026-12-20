@@ -9,6 +9,8 @@ export interface SessionState {
   user: string
   https: boolean
   version: string
+  /** 服务端是否设了密码；没设时设置页不显示“退出登录” */
+  passwordRequired: boolean
 }
 
 export const session = reactive<SessionState>({
@@ -17,6 +19,7 @@ export const session = reactive<SessionState>({
   user: '',
   https: false,
   version: '',
+  passwordRequired: true,
 })
 
 // 任意接口返回 401 时，标记为未登录（App 里的守卫会跳到登录页）
@@ -32,6 +35,7 @@ export async function refreshSession(): Promise<void> {
     session.user = typeof me.user === 'string' ? me.user : ''
     session.https = me.https === true
     session.version = typeof me.version === 'string' ? me.version : ''
+    session.passwordRequired = me.password !== false
   } catch {
     session.loggedIn = false
   } finally {

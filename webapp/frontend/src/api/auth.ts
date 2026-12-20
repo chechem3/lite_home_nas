@@ -4,6 +4,8 @@ export interface MeInfo {
   user?: string
   https?: boolean
   version?: string
+  /** 服务端是否设了密码；没设时打开就能用，没有“退出登录”可言 */
+  password?: boolean
 }
 
 /** 登录；密码错误时抛 401 */

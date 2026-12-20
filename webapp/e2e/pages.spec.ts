@@ -40,7 +40,12 @@ test.describe('其他页面与 PWA 资源', () => {
 
   test('Service Worker 注册成功（scope 为根）', async ({ page }) => {
     await page.goto('/')
-    await page.getByTestId('login-password').waitFor({ state: 'visible', timeout: 20_000 })
+    // 等应用启动完成：设了密码是登录页，没设密码是文件页
+    await page
+      .getByTestId('login-password')
+      .or(page.getByTestId('nav-files'))
+      .first()
+      .waitFor({ state: 'visible', timeout: 20_000 })
     const scope = await page.evaluate(
       () =>
         Promise.race([

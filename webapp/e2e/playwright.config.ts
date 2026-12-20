@@ -3,18 +3,21 @@ import path from 'node:path'
 import type { PlaywrightTestConfig } from '@playwright/test'
 
 // 环境变量：
-//   E2E_BASE_URL  指定后不在本机启动服务，直接测这个地址（例如 https://192.168.31.98，测板子上的部署）
-//   E2E_PASSWORD  登录密码（本机默认 e2e-local-password；指定 E2E_BASE_URL 时必填）
-//   E2E_PORT      本机启动的后端端口（默认从 18080 起挑一个空闲的，一般不用管）
+//   E2E_BASE_URL     指定后不在本机启动服务，直接测这个地址（例如 https://192.168.31.98，测板子上的部署）
+//   E2E_PASSWORD     登录密码（本机默认 e2e-local-password；指定 E2E_BASE_URL 时必须给出，哪怕是空值：
+//                    板子上的应用不设密码时写 E2E_PASSWORD=）
+//   E2E_NO_PASSWORD  本机测试时设了它（任意非空值），启动的就是不设密码的后端
+//   E2E_PORT         本机启动的后端端口（默认从 18080 起挑一个空闲的，一般不用管）
 //
 // 前端是编译时嵌进后端程序的，所以本机测试测的也是 webapp/dist/nasweb-local(.exe) 这一个程序，
 // 和板子上跑的是同一套；前端改了要先运行 webapp/build.sh --go-only 重新编译。
 
 const externalBase = process.env.E2E_BASE_URL
 const password = process.env.E2E_PASSWORD ?? 'e2e-local-password'
-if (externalBase && !process.env.E2E_PASSWORD) {
-  throw new Error('使用 E2E_BASE_URL 时必须同时提供 E2E_PASSWORD')
+if (externalBase && process.env.E2E_PASSWORD === undefined) {
+  throw new Error('使用 E2E_BASE_URL 时必须同时提供 E2E_PASSWORD（应用不设密码时写 E2E_PASSWORD=）')
 }
+const noPassword = !externalBase && Boolean(process.env.E2E_NO_PASSWORD)
 
 // 同步探测端口是否空闲（配置文件需要同步导出，不能用异步探测）
 function isPortFreeSync(port: number): boolean {
@@ -88,7 +91,7 @@ if (externalBase) {
     command: 'bash serve.sh',
     url: `http://127.0.0.1:${port}/api/health`,
     cwd: __dirname,
-    env: { E2E_PORT: String(port), E2E_PASSWORD: password },
+    env: { E2E_PORT: String(port), E2E_PASSWORD: password, E2E_NO_PASSWORD: noPassword ? '1' : '' },
     timeout: 120_000,
     reuseExistingServer: false,
   }
