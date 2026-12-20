@@ -46,6 +46,7 @@ advertised() {
 }
 
 speed() { cat "/sys/class/net/$iface/speed" 2>/dev/null || echo '?'; }
+duplex() { cat "/sys/class/net/$iface/duplex" 2>/dev/null || echo '?'; }
 
 # ---- 1. 事件脚本 ----
 if [ "$action" = limit ]; then
@@ -66,13 +67,14 @@ if [ "$(advertised)" != "$want" ]; then
   else
     note "让 $iface 重新宣告 10/100/1000"
   fi
-  ethtool -s "$iface" autoneg on advertise "$want"
-  # 改了宣告的速率，网口会重新协商一次（一两秒），协商完之前读到的还是原来的速度：
-  # 限速时等它协商到 100，恢复时等速度变了
+  # ethtool 把 advertise 的值按十六进制解释（直接写 15 会被当成 0x15），所以先转成十六进制
+  ethtool -s "$iface" autoneg on advertise "$(printf '0x%03X' "$want")"
+  # 改了宣告的速率，网口会重新协商（一两秒），中间会短暂出现别的速率：限速时等它稳定在
+  # 100Mbps 全双工，恢复时等速度变了
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     s=$(speed)
     if [ "$action" = limit ]; then
-      [ "$s" = 100 ] && break
+      [ "$s" = 100 ] && [ "$(duplex)" = full ] && break
     elif [ "$s" != '?' ] && [ "$s" != 0 ] && [ "$s" != "$before" ]; then
       break
     fi
@@ -84,7 +86,7 @@ fi
 s=$(speed)
 if [ "$action" = limit ]; then
   [ "$s" = 100 ] || die "自检失败：网口限速后协商到了 ${s}Mb/s（应为 100）。换回千兆：board/apply.sh net-auto。"
-  [ "$(cat "/sys/class/net/$iface/duplex")" = full ] || die '自检失败：网口是半双工。'
+  [ "$(duplex)" = full ] || die '自检失败：网口是半双工。换回千兆：board/apply.sh net-auto。'
   [ -x "$hook" ] || die "自检失败：$hook 没有装上。"
   what='网口已限制为最高 100Mbps（全双工），重启后保持。'
 else
