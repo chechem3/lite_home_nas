@@ -70,6 +70,9 @@ function onPopState(): void {
   if (pendingPops > 0) {
     pendingPops--
     if (pendingPops === 0) flushWaiters()
+    // 还有自己触发的后退没到货：现在这条记录只是中间状态，等都到齐了再对账。
+    // 不等的话，下面“带着标记、浮层却没了就再退一步”会多退一次，把人带出当前的文件夹
+    if (pendingPops > 0) return
   } else if (stack.length > 0) {
     // 系统返回：关掉最上面的一层，页面不动。先从栈里摘掉：它正常关掉时就不会再退一次历史（浏览器已经退过了）
     const depth = stack.length
