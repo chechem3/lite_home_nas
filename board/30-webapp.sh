@@ -73,7 +73,7 @@ if ! getent passwd "$run_user" >/dev/null; then
   note "创建运行账号 $run_user（属组 $share_group，不能用来登录）"
   useradd --system --no-create-home --gid "$share_group" --shell /usr/sbin/nologin "$run_user"
 fi
-ensure_dir "$data_dir" "$run_user" "$run_user" 700
+ensure_dir "$data_dir" "$run_user" "$share_group" 700
 ensure_dir "$conf_dir" root root 755
 ensure_dir "$cert_dir" root "$share_group" 750
 # 2775：回收站里新建的东西自动归属 nas 组，同组可写
