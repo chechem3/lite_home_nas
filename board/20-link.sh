@@ -60,7 +60,6 @@ elif [ -f "$hook" ]; then
 fi
 
 # ---- 2. 正连着的这一次马上生效 ----
-before=$(speed)
 if [ "$(advertised)" != "$want" ]; then
   if [ "$action" = limit ]; then
     note "把 $iface 宣告的速率收窄到 10/100"
@@ -69,14 +68,18 @@ if [ "$(advertised)" != "$want" ]; then
   fi
   # ethtool 把 advertise 的值按十六进制解释（直接写 15 会被当成 0x15），所以先转成十六进制
   ethtool -s "$iface" autoneg on advertise "$(printf '0x%03X' "$want")"
-  # 改了宣告的速率，网口会重新协商（一两秒），中间会短暂出现别的速率：限速时等它稳定在
-  # 100Mbps 全双工，恢复时等速度变了
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  # 改了宣告的速率，网口会重新协商（一两秒），中间会短暂出现别的速率（比如 10Mbps）：
+  # 限速时等它稳定在 100Mbps 全双工，恢复时等速度两秒内不再变
+  stable=; stable_n=0
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
     s=$(speed)
     if [ "$action" = limit ]; then
       [ "$s" = 100 ] && [ "$(duplex)" = full ] && break
-    elif [ "$s" != '?' ] && [ "$s" != 0 ] && [ "$s" != "$before" ]; then
-      break
+    elif [ "$s" != '?' ] && [ "$s" = "$stable" ]; then
+      stable_n=$((stable_n + 1))
+      [ "$stable_n" -ge 4 ] && break
+    else
+      stable=$s; stable_n=0
     fi
     sleep 0.5
   done
