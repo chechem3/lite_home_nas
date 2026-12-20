@@ -29,7 +29,7 @@ describe('overlayHistory', () => {
     initOverlayHistory()
     const scope = effectScope()
     const open = ref(false)
-    scope.run(() => useOverlay(open, () => (open.value = false)))
+    scope.run(() => useOverlay(open, () => { open.value = false }))
 
     open.value = true
     expect(overlayDepth()).toBe(1)
@@ -49,8 +49,8 @@ describe('overlayHistory', () => {
     const scope = effectScope()
     const bottom = ref(false)
     const top = ref(false)
-    scope.run(() => useOverlay(bottom, () => (bottom.value = false)))
-    scope.run(() => useOverlay(top, () => (top.value = false)))
+    scope.run(() => useOverlay(bottom, () => { bottom.value = false }))
+    scope.run(() => useOverlay(top, () => { top.value = false }))
 
     bottom.value = true
     top.value = true
@@ -75,8 +75,8 @@ describe('overlayHistory', () => {
     const scope = effectScope()
     const a = ref(false)
     const b = ref(false)
-    scope.run(() => useOverlay(a, () => (a.value = false)))
-    scope.run(() => useOverlay(b, () => (b.value = false)))
+    scope.run(() => useOverlay(a, () => { a.value = false }))
+    scope.run(() => useOverlay(b, () => { b.value = false }))
 
     a.value = true
     b.value = true
@@ -100,9 +100,9 @@ describe('overlayHistory', () => {
     const a = ref(false)
     const b = ref(false)
     const c = ref(false)
-    scope.run(() => useOverlay(a, () => (a.value = false)))
-    scope.run(() => useOverlay(b, () => (b.value = false)))
-    scope.run(() => useOverlay(c, () => (c.value = false)))
+    scope.run(() => useOverlay(a, () => { a.value = false }))
+    scope.run(() => useOverlay(b, () => { b.value = false }))
+    scope.run(() => useOverlay(c, () => { c.value = false }))
     a.value = true
     b.value = true
     c.value = true
@@ -123,8 +123,8 @@ describe('overlayHistory', () => {
     const scope = effectScope()
     const a = ref(false)
     const b = ref(false)
-    scope.run(() => useOverlay(a, () => (a.value = false)))
-    scope.run(() => useOverlay(b, () => (b.value = false)))
+    scope.run(() => useOverlay(a, () => { a.value = false }))
+    scope.run(() => useOverlay(b, () => { b.value = false }))
     a.value = true
     b.value = true
     expect(marked()).toBe(true)
@@ -164,7 +164,7 @@ describe('overlayHistory', () => {
     const ask = ref(false) // “放弃修改？”确认框
     const editor = ref(false) // 预览层
     let dirty = true
-    scope.run(() => useOverlay(ask, () => (ask.value = false)))
+    scope.run(() => useOverlay(ask, () => { ask.value = false }))
     scope.run(() =>
       useOverlay(editor, () => {
         if (dirty) {

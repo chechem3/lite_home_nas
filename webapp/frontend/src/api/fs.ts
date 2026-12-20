@@ -32,6 +32,21 @@ export function fsMkdir(parent: string, name: string): Promise<Entry> {
   return request<Entry>('/api/fs/mkdir', { method: 'POST', body: { path: parent, name } })
 }
 
+/** 新建空文件。同名已经存在时后端回 409，不会覆盖 */
+export function fsCreate(parent: string, name: string): Promise<Entry> {
+  return request<Entry>('/api/fs/create', { method: 'POST', body: { path: parent, name } })
+}
+
+/**
+ * 保存文本：用 text 替换文件的全部内容，返回保存后的条目（修改时间变了）。
+ * mtime 是开始编辑时看到的修改时间：从那时到现在文件在别处被改过了，后端回 409，不会盖掉。
+ * 不给 mtime 就不核对（“仍然保存”）。
+ */
+export function fsSaveText(path: string, text: string, mtime?: string): Promise<Entry> {
+  const body = mtime === undefined ? { path, text } : { path, text, mtime }
+  return request<Entry>('/api/text', { method: 'PUT', body })
+}
+
 /** 重命名 */
 export function fsRename(path: string, name: string): Promise<RenameResult> {
   return request<RenameResult>('/api/fs/rename', { method: 'POST', body: { path, name } })

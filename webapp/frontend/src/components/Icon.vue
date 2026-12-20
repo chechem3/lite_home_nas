@@ -29,6 +29,8 @@ export type IconName =
   | 'eye'
   | 'back'
   | 'minimize'
+  | 'link'
+  | 'file'
 
 const PATHS: Record<IconName, string> = {
   folder:
@@ -66,6 +68,8 @@ const PATHS: Record<IconName, string> = {
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
   back: 'M4 12h15M13 6l6 6-6 6',
   minimize: 'M6 12h12',
+  link: 'M10 14a4 4 0 0 1 0-5.6l2.5-2.5a4 4 0 0 1 5.6 5.6l-1.2 1.2M14 10a4 4 0 0 1 0 5.6l-2.5 2.5a4 4 0 0 1-5.6-5.6l1.2-1.2',
+  file: 'M6.5 3.5h7l4.5 4.5v12a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1v-15.5a1 1 0 0 1 1-1zM13.5 3.5v4.5h4.5',
 }
 
 /** 使用填充而非描边的图标 */

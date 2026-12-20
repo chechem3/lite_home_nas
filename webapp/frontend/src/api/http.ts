@@ -2,10 +2,13 @@
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** 后端给的错误码（比如 conflict、exists）；后端没给时是空串 */
+  readonly code: string
+  constructor(status: number, message: string, code = '') {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -23,7 +26,7 @@ export function notifyUnauthorized(): void {
 }
 
 export interface RequestOpts {
-  method?: 'GET' | 'POST' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** JSON 请求体，会自动序列化并带 Content-Type */
   body?: unknown
   /** 为 true 时 401 不触发未登录回调（例如登录接口本身） */
@@ -32,19 +35,21 @@ export interface RequestOpts {
   emptyOk?: boolean
 }
 
-async function errorMessage(res: Response): Promise<string> {
+/** 后端出错时的响应体：{"error": 错误码, "message": 给人看的原因} */
+async function errorInfo(res: Response): Promise<{ message: string; code: string }> {
   const fallback = fallbackMessage(res.status)
   try {
     const data: unknown = await res.json()
     if (data && typeof data === 'object') {
       const o = data as { message?: unknown; error?: unknown }
-      if (typeof o.message === 'string' && o.message) return o.message
-      if (typeof o.error === 'string' && o.error) return o.error
+      const message = typeof o.message === 'string' && o.message ? o.message : fallback
+      const code = typeof o.error === 'string' ? o.error : ''
+      return { message, code }
     }
   } catch {
     /* 忽略解析失败 */
   }
-  return fallback
+  return { message: fallback, code: '' }
 }
 
 function fallbackMessage(status: number): string {
@@ -80,7 +85,10 @@ export async function request<T>(url: string, opts: RequestOpts = {}): Promise<T
 
   if (res.status === 401 && !opts.skipAuthRedirect) notifyUnauthorized()
 
-  if (!res.ok) throw new ApiError(res.status, await errorMessage(res))
+  if (!res.ok) {
+    const info = await errorInfo(res)
+    throw new ApiError(res.status, info.message, info.code)
+  }
   if (res.status === 204) return undefined as T
 
   const text = await res.text()

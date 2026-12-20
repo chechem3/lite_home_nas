@@ -25,6 +25,8 @@ export type DialogState =
       initial: string
       placeholder: string
       confirmText: string
+      /** 打开时输入框里选中哪一段：all 是全部，base 是只选名字、不选扩展名（重命名用） */
+      select: 'all' | 'base'
       resolve: (v: string | null) => void
     }
   | { kind: 'info'; title: string; lines: InfoLine[]; resolve: () => void }
@@ -73,6 +75,8 @@ export interface PromptOpts {
   initial?: string
   placeholder?: string
   confirmText?: string
+  /** base：打开时只选中名字、不选扩展名（重命名用）；默认全选 */
+  select?: 'all' | 'base'
 }
 
 export function promptDialog(opts: PromptOpts): Promise<string | null> {
@@ -83,6 +87,7 @@ export function promptDialog(opts: PromptOpts): Promise<string | null> {
       initial: '',
       placeholder: '',
       confirmText: '确定',
+      select: 'all',
       ...opts,
       resolve,
     }
@@ -108,14 +113,26 @@ export interface PreviewState {
   entry: Entry
   /** 同批条目（用于图片左右切换） */
   siblings: Entry[]
+  /** 打开以后直接进入编辑（新建出来的文本文件） */
+  edit?: boolean
 }
 
 export const preview = ref<PreviewState | null>(null)
 
-export function openPreview(entry: Entry, siblings: Entry[] = []): void {
-  preview.value = { entry, siblings }
+export function openPreview(entry: Entry, siblings: Entry[] = [], edit = false): void {
+  preview.value = edit ? { entry, siblings, edit: true } : { entry, siblings }
 }
 
 export function closePreview(): void {
   preview.value = null
+}
+
+/**
+ * “文件列表该刷新了”的信号。预览里保存了文本、新建了文件以后加一，文件页看到变化就重新拉列表。
+ * 预览层盖在列表上面，这时刷新不会让人看到列表闪一下。
+ */
+export const listVersion = ref(0)
+
+export function markListDirty(): void {
+  listVersion.value++
 }

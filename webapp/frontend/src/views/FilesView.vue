@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Entry } from '../types'
-import { fsDelete, fsList, fsMkdir, fsMove, fsCopy, fsRename, fsSearch } from '../api/fs'
-import { errMsg } from '../api/http'
+import { fsCopy, fsCreate, fsDelete, fsList, fsMkdir, fsMove, fsRename, fsSearch } from '../api/fs'
+import { ApiError, errMsg } from '../api/http'
 import { rawUrl, zipUrl } from '../api/urls'
 import { filesHash, navigate, route } from '../router'
 import { settings, setOrder, setSort, setView } from '../stores/settings'
@@ -12,14 +12,17 @@ import {
   confirmDialog,
   folderPickerDialog,
   infoDialog,
+  listVersion,
   openPreview,
   promptDialog,
 } from '../stores/ui'
-import { useOverlay } from '../utils/overlayHistory'
+import { useOverlay, whenHistorySettled } from '../utils/overlayHistory'
 import { navKind, rememberScroll, restoreY } from '../utils/scrollMemory'
 import { classify, kindLabel } from '../utils/filetype'
 import { formatDate, formatSize } from '../utils/format'
 import { baseName, isInsideOrSelf, parentOf } from '../utils/path'
+import { suggestName } from '../utils/naming'
+import { copyText } from '../utils/clipboard'
 import { triggerDownload } from '../utils/download'
 import { install, isIos, promptInstall } from '../utils/pwa'
 import { sortEntries } from '../utils/sort'
@@ -114,6 +117,11 @@ watch(lastCompletedPath, (p) => {
   if (p !== '' && parentOf(p) === dirPath.value) void load()
 })
 
+// 预览里保存了文本以后，列表里的大小、修改时间要跟着变（预览层还盖在上面，刷新不会被人看到）
+watch(listVersion, () => {
+  if (route.name === 'files') void load()
+})
+
 /* ---------- HTTP 提示条 ---------- */
 const httpTipDismissed = ref(false)
 const showHttpTip = computed(() => !window.isSecureContext && !isIos() && !httpTipDismissed.value)
@@ -193,7 +201,14 @@ function downloadSelection(): void {
 
 /* ---------- 文件操作 ---------- */
 async function renameEntry(e: Entry): Promise<void> {
-  const name = await promptDialog({ title: '重命名', label: '新的名称', initial: e.name, confirmText: '重命名' })
+  // 只选中原名、不选扩展名：直接输入就是换名字
+  const name = await promptDialog({
+    title: '重命名',
+    label: '新的名称',
+    initial: e.name,
+    confirmText: '重命名',
+    select: 'base',
+  })
   if (!name || name === e.name) return
   try {
     await fsRename(e.path, name)
@@ -212,6 +227,57 @@ async function newFolder(): Promise<void> {
     await fsMkdir(dirPath.value, name)
     toast('已创建文件夹', 'success')
     void load()
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+/**
+ * 新建一个空文件。已经有同名的时不覆盖：提示一下，把输入框改成“名字 (1).扩展名”让人直接改。
+ * 新建出来的是文本文件（能预览的那种）时，直接进预览开始写内容。
+ */
+async function newFile(): Promise<void> {
+  fabOpen.value = false
+  let name = await promptDialog({ title: '新建文件', label: '文件名（带扩展名）', placeholder: '例如：笔记.txt', confirmText: '创建' })
+  while (name) {
+    try {
+      const entry = await fsCreate(dirPath.value, name)
+      toast('已创建文件', 'success')
+      void load()
+      if (classify(entry.name) === 'text') openPreview(entry, visible.value, true)
+      return
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'exists') {
+        toast('已经有同名的文件或文件夹了，换一个名字', 'error')
+        // 上一个对话框退掉的那条历史记录还没退完，等它退完再开下一个
+        await whenHistorySettled()
+        name = await promptDialog({
+          title: '新建文件',
+          label: '已经有同名的了，换一个名字',
+          initial: suggestName(name),
+          confirmText: '创建',
+        })
+        continue
+      }
+      toast(errMsg(err), 'error')
+      return
+    }
+  }
+}
+
+async function copyName(e: Entry): Promise<void> {
+  try {
+    await copyText(e.name)
+    toast(e.type === 'dir' ? '已复制文件夹名' : '已复制文件名', 'success')
+  } catch (err) {
+    toast(errMsg(err), 'error')
+  }
+}
+
+async function copyPath(e: Entry): Promise<void> {
+  try {
+    await copyText('/' + e.path)
+    toast('已复制路径', 'success')
   } catch (err) {
     toast(errMsg(err), 'error')
   }
@@ -310,6 +376,8 @@ const menuActions = computed<MenuAction[]>(() => {
     e.type === 'dir' ? { key: 'open', label: '打开', icon: 'folder' } : { key: 'open', label: '预览', icon: 'eye' },
     { key: 'download', label: '下载', icon: 'download' },
     { key: 'rename', label: '重命名', icon: 'edit' },
+    { key: 'copy-name', label: e.type === 'dir' ? '复制文件夹名' : '复制文件名', icon: 'copy' },
+    { key: 'copy-path', label: '复制路径', icon: 'link' },
     { key: 'move', label: '移动到', icon: 'move' },
     { key: 'copy', label: '复制到', icon: 'copy' },
     { key: 'detail', label: '详情', icon: 'info' },
@@ -325,6 +393,8 @@ function onMenuAction(key: string): void {
   if (key === 'open') openEntry(e)
   else if (key === 'download') downloadOne(e)
   else if (key === 'rename') void renameEntry(e)
+  else if (key === 'copy-name') void copyName(e)
+  else if (key === 'copy-path') void copyPath(e)
   else if (key === 'move') void doMove([e.path])
   else if (key === 'copy') void doCopy([e.path])
   else if (key === 'detail') showDetails(e)
@@ -620,6 +690,9 @@ function goParent(): void {
       </button>
       <button class="sheet-item" data-testid="fab-new-folder" @click="fabNewFolder">
         <span class="sheet-ic"><Icon name="new-folder" :size="20" /></span>新建文件夹
+      </button>
+      <button class="sheet-item" data-testid="fab-new-file" @click="newFile">
+        <span class="sheet-ic"><Icon name="file" :size="20" /></span>新建文件
       </button>
     </BottomSheet>
 

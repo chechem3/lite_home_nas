@@ -6,6 +6,7 @@ import { errMsg } from '../api/http'
 import { cancelDialog, closeDialog, dialog } from '../stores/ui'
 import { useOverlay } from '../utils/overlayHistory'
 import { baseName, parentOf, segmentsOf } from '../utils/path'
+import { splitExt } from '../utils/naming'
 import FileIcon from './FileIcon.vue'
 import Icon from './Icon.vue'
 
@@ -30,7 +31,9 @@ watch(dialog, async (d) => {
     input.value = d.initial
     await nextTick()
     inputEl.value?.focus()
-    inputEl.value?.select()
+    // 重命名时只选中原名、不选扩展名：直接输入就是换名字，不会顺手把扩展名也去掉
+    const end = d.select === 'base' ? splitExt(input.value).base.length : input.value.length
+    inputEl.value?.setSelectionRange(0, end)
   } else if (d.kind === 'folder') {
     fpPath.value = ''
     fpDirs.value = []
