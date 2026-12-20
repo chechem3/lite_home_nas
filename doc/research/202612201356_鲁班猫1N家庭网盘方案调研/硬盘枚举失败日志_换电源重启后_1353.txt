@@ -1,0 +1,35 @@
+watch2 start 13:51:36
+baseline uptime=1132.36s at 13:51:38, disk=nosda
+trigger: board rebooted (uptime 29.15 s) at 13:53:23; waiting 40 s for the disk to settle
+=== 04:30:40, uptime 70.20s ===
+=== lsusb (non-hub) ===
+=== lsblk (non-emmc) ===
+NAME          SIZE TYPE FSTYPE LABEL MOUNTPOINT TRAN MODEL
+=== kernel lines for the disk ===
+[    4.013919] usb 6-1: Device not responding to setup address.
+[    4.220478] usb 6-1: device not accepting address 4, error -71
+[    4.410614] usb 6-1: new SuperSpeed Gen 1 USB device number 5 using xhci-hcd
+[    4.533894] usb 6-1: new SuperSpeed Gen 1 USB device number 5 using xhci-hcd
+[    5.243678] usb 6-1: Device not responding to setup address.
+[    5.450450] usb 6-1: Device not responding to setup address.
+[    5.657151] usb 6-1: device not accepting address 6, error -71
+[    5.847298] usb 6-1: new SuperSpeed Gen 1 USB device number 7 using xhci-hcd
+[    5.970480] usb 6-1: new SuperSpeed Gen 1 USB device number 7 using xhci-hcd
+[    6.094063] usb usb6-port1: attempt power cycle
+[    6.597239] usb 6-1: Device not responding to setup address.
+[    6.803919] usb 6-1: Device not responding to setup address.
+[    7.010476] usb 6-1: device not accepting address 8, error -71
+[    7.200327] usb 6-1: Device not responding to setup address.
+[    7.407241] usb 6-1: Device not responding to setup address.
+[    7.613788] usb 6-1: device not accepting address 9, error -71
+[    7.614125] usb usb6-port1: unable to enumerate USB device
+[   15.483812] usb 6-1: Device not responding to setup address.
+[   15.690594] usb 6-1: Device not responding to setup address.
+[   15.900378] usb 6-1: device not accepting address 10, error -71
+[   16.094333] usb 6-1: Device not responding to setup address.
+[   16.300423] usb 6-1: Device not responding to setup address.
+[   16.507078] usb 6-1: device not accepting address 11, error -71
+[   16.507406] usb usb6-port1: attempt power cycle
+[   17.790584] usb usb6-port1: Cannot enable. Maybe the USB cable is bad?
+=== /dev/sda not present ===
+watch2 end 13:54:04

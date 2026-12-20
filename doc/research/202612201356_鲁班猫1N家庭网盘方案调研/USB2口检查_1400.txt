@@ -1,0 +1,42 @@
+=== now: 14:00:46, up 472.66s ===
+=== lsusb (non-hub) ===
+=== lsusb -t ===
+/:  Bus 06.Port 1: Dev 1, Class=root_hub, Driver=xhci-hcd/1p, 5000M
+/:  Bus 05.Port 1: Dev 1, Class=root_hub, Driver=xhci-hcd/1p, 480M
+/:  Bus 04.Port 1: Dev 1, Class=root_hub, Driver=ohci-platform/1p, 12M
+/:  Bus 03.Port 1: Dev 1, Class=root_hub, Driver=ohci-platform/1p, 12M
+/:  Bus 02.Port 1: Dev 1, Class=root_hub, Driver=ehci-platform/1p, 480M
+/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=ehci-platform/1p, 480M
+=== lsblk (non-emmc) ===
+NAME          SIZE TYPE FSTYPE LABEL MOUNTPOINT TRAN MODEL
+=== kernel lines for usb storage (last 30) ===
+[    2.890595] usb 6-1: Device not responding to setup address.
+[    3.097288] usb 6-1: Device not responding to setup address.
+[    3.303772] usb 6-1: device not accepting address 3, error -71
+[    3.304152] usb usb6-port1: attempt power cycle
+[    3.808127] usb 6-1: Device not responding to setup address.
+[    4.013919] usb 6-1: Device not responding to setup address.
+[    4.220478] usb 6-1: device not accepting address 4, error -71
+[    4.410614] usb 6-1: new SuperSpeed Gen 1 USB device number 5 using xhci-hcd
+[    4.533894] usb 6-1: new SuperSpeed Gen 1 USB device number 5 using xhci-hcd
+[    5.243678] usb 6-1: Device not responding to setup address.
+[    5.450450] usb 6-1: Device not responding to setup address.
+[    5.657151] usb 6-1: device not accepting address 6, error -71
+[    5.847298] usb 6-1: new SuperSpeed Gen 1 USB device number 7 using xhci-hcd
+[    5.970480] usb 6-1: new SuperSpeed Gen 1 USB device number 7 using xhci-hcd
+[    6.094063] usb usb6-port1: attempt power cycle
+[    6.597239] usb 6-1: Device not responding to setup address.
+[    6.803919] usb 6-1: Device not responding to setup address.
+[    7.010476] usb 6-1: device not accepting address 8, error -71
+[    7.200327] usb 6-1: Device not responding to setup address.
+[    7.407241] usb 6-1: Device not responding to setup address.
+[    7.613788] usb 6-1: device not accepting address 9, error -71
+[    7.614125] usb usb6-port1: unable to enumerate USB device
+[   15.483812] usb 6-1: Device not responding to setup address.
+[   15.690594] usb 6-1: Device not responding to setup address.
+[   15.900378] usb 6-1: device not accepting address 10, error -71
+[   16.094333] usb 6-1: Device not responding to setup address.
+[   16.300423] usb 6-1: Device not responding to setup address.
+[   16.507078] usb 6-1: device not accepting address 11, error -71
+[   16.507406] usb usb6-port1: attempt power cycle
+[   17.790584] usb usb6-port1: Cannot enable. Maybe the USB cable is bad?

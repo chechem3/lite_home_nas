@@ -1,0 +1,216 @@
+网页证据摘录（抓取时间 2026-12-20 13:56:57 +0800；每段列出对应页面正文中与关键词匹配的原句，行首数字为正文文本行号）
+
+===== S1 野火《项目应用集合》目录 =====
+URL: https://doc.embedfire.com/linux/rk356x/app/zh/latest/index.html
+
+README.html  |  LuBanCat_RK_APP
+about_us.html  |  关于野火
+app/unixbench/unixbench.html  |  1. UnixBench跑分测试
+app/CasaOS/casaos.html  |  2. 简易的开源家庭云系统——CasaOS
+app/omv/omv.html  |  3. 开源NAS系统——OpenMediaVault
+app/HomeAssistant/HomeAssistant.html  |  4. 智能家居——Home Assistant
+faq/index.html  |  常见问题
+LICENSE.html  |  版权说明
+
+===== S2 野火教程：CasaOS（关键句） =====
+URL: https://doc.embedfire.com/linux/rk356x/app/zh/latest/app/CasaOS/casaos.html
+
+2:CasaOS是一个基于Docker生态系统的开源家庭云系统，专为家庭场景而设计。致力于打造全球最简单、最易用、最优雅的家居云系统。安装CasaOS可以给鲁班猫带来更好的局域网文件传输体验。 
+4:经过测试，鲁班猫某些镜像（如：lubancat-rk3566-ubuntu22.04-xfce-20230713_update）安装CasaOS时会出现如下报错，导致安装失败。 
+8:该问题原因是Docker目前只支持使用iptables作为防火墙后端，需要将系统切换回iptables。解决方法如下： 
+12:4 sudo update-alternatives --set iptables /usr/sbin/iptables-legacy
+16:鲁班猫安装CasaOS前，必须连接上互联网，并用root用户进入终端操作。 
+21:1 wget -qO- https://get.casaos.io | sudo bash
+22:1 curl -fsSL https://get.casaos.io | sudo bash
+35:在这里，可以直接对鲁班猫板卡上的文件/文件夹进行剪切、复制、粘贴等操作，也可以下载和上传文件。下面将以搭载Ubuntu20.04的鲁班猫1为例，用板卡上的千兆网口直连网线，通过PC端电脑的浏览器进行登录测试。 
+37:文件上传可以点击右上角的 上传或构建 图标，也可以直接点击鼠标右键。这里测试的文件是鲁班猫1的openwrt的img镜像，文件大小为1G，上传时间为23.2秒，加载用时14.4秒，总用时37.6秒。在不计算加载时间的情况下，鲁班猫1的平均上传速度达到了43.5MB/s，这已经达到了板卡EMMC的最大写入速度了。 
+39:本次文件下载测试的文件是鲁班猫RK3566-Ubuntu20.04镜像，大小为6.7G。经过测试，该文件下载用时64秒，平均下载速度达到了107MB/s，最大速率也能跑到110MB/s以上。虽然与EMMC最大读取速度相比还是有些差距，但是这几乎已经跑满鲁班猫的千兆网口了。 
+293:wget -O - https://get.hacs.xyz | bash -
+
+===== S3 野火教程：OpenMediaVault（关键句） =====
+URL: https://doc.embedfire.com/linux/rk356x/app/zh/latest/app/omv/omv.html
+
+4:目前开源NAS操作系统有TrueNAS、XigmaNAS、OpenMediaVault、RockStor等。我们要在鲁班猫上部署NAS，即需要安装支持ARM64平台的NAS系统，通过对各开源NAS系统的对比，最终决定采用OpenMediaVault。 
+6:OpenMediaVault，简称：OMV，是由原 FreeNAS 核心开发成员 Volker Theile 发起的基于 Debian Linux 的开源 NAS 操作系统，主要面向家庭用户和小型办公环境。它包含SSH，FTP/SFTP，SMB/CIFS，DAAP媒体服务器，RSync，BitTorrent客户端等服务。由于框架的模块化设计，可以通过插件对其进行增强。 
+7:这个系统最大的优点就是定位轻量级，对硬件要求不高，而且功能简单，刚好够用，非常适合小白们上手。 
+10:安装OpenMediaVault前，需要注意烧录的镜像必须为lite的Debian镜像（无桌面版），同时Debian版本最好是Debian10或Debian11。 
+11:OpenMediaVault的安装与Debian版本有关，如果鲁班猫镜像是Debian10，需要安装的是OpenMediaVault 5.x版本，可以参考官方手册 
+13:如果鲁班猫镜像是Debian11，需要安装的是OpenMediaVault 6.x版本，可以参考官方手册 
+28:内容中 shaitan 对应的是 Open Media Vault 的是 6.x 的 codename，即Debian11。如果是Debian10，则需要将镜像源内容中的 shaitan 替换成 5.x 对应的代号 usul 。 
+72:安装过程非常久，请耐心等待，实测安装过程在30分钟左右。 
+77:默认登录名是 admin，密码是 openmediavault 
+
+===== S4 CasaOS README：硬件与系统兼容性 =====
+URL: https://github.com/IceWhaleTech/CasaOS
+
+## Getting Started
+
+CasaOS fully supports ZimaBoard, Intel NUC, and Raspberry Pi. Also, more computers and development boards and fully compatible with Ubuntu, Debian, Raspberry Pi OS, and CentOS with one-liner installation.
+
+### Hardware Compatibility
+
+- amd64 / x86-64
+- arm64
+- armv7
+
+### System Compatibility
+
+Official Support
+- Debian 12 (✅ Tested, Recommended)
+- Ubuntu Server 20.04 (✅ Tested)
+- Raspberry Pi OS (✅ Tested)
+
+Community Support
+- Elementary 6.1 (✅ Tested)
+- Armbian 22.04 (✅ Tested)
+- Alpine (🚧 Not Fully Tested Yet)
+
+===== S5 OpenMediaVault installScript README =====
+URL: https://github.com/OpenMediaVault-Plugin-Developers/installScript
+
+### READ THE WIKI
+These instructions are very basic and may not include everything needed for all systems.  The wiki does.
+
+- For Raspberry Pi - https://wiki.omv-extras.org/doku.php?id=omv7:raspberry_pi_install
+- For AMD64 - https://wiki.omv-extras.org/doku.php?id=omv7:alternate_amd64_install
+- For Armbian - https://wiki.omv-extras.org/doku.php?id=omv7:armbian_bookworm_install
+- See wiki for other systems
+
+For the new user guide, visit https://wiki.omv-extras.org/doku.php?id=omv6:new_user_guide
+
+### installScript
+- Please use a new SD card if installing on an arm/sbc device and flash it with the latest (see notes below about version) Debian OS Lite (without desktop environment) or Server image available for your SBC.
+- This script will install openmediavault, omv-extras, and the writecache plugin. If you already have openmediavault installed don't worry, your openmediavault will be preserved, only the not installed will be added to the system.
+- Installing OMV with a desktop environment is NOT supported.  Please read the forum for the many reasons why.
+- This script may alter previous network setups.  This has a greater chance of breaking wifi setup.  Please read the install manual for more help - https://wiki.omv-extras.org/
+
+### Notes
+- This script will always install
+  - OMV 8.x on Debian 13 (Trixie)
+
+### Installing older OMV versions
+This `install` script only supports the current OMV release (OMV 8.x on Debian 13 Trixie). To install an older, end-of-life OMV version, use the matching `installOld` script for your Debian release:
+
+| OMV version | Debian release | Script |
+| --- | --- | --- |
+| OMV 7.x | Debian 12 (Bookworm) | `installOld7` |
+| OMV 6.x | Debian 11 (Bullseye) | `installOld6` |
+| OMV 5.x | Debian 10 (Buster) | `installOld5` |
+
+For example, to install OMV 7.x on Debian 12 (Bookworm):
+```bash
+sudo wget -O - https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/installOld7 | sudo bash
+```
+
+===== S6 OMV wiki: new user guide（ARM Hardware 一节） =====
+URL: https://wiki.omv-extras.org/doku.php?id=omv6:new_user_guide
+
+
+===== S7 Nextcloud 管理手册：系统要求 =====
+URL: https://docs.nextcloud.com/server/latest/admin_manual/installation/system_requirements.html
+
+131:A 64-bit CPU, OS and PHP is required for Nextcloud server. 
+135:Nextcloud needs a minimum of 128MB RAM per process, and we recommend a minimum of 512MB RAM per process. 
+139:To use the built-in Updater, at least 256MB is required. 
+
+===== S8 nextcloud/docker README（arm64v8） =====
+URL: https://github.com/nextcloud/docker
+
+
+===== S9 Immich 文档：Quick Start（Requirements） =====
+URL: https://docs.immich.app/overview/quick-start/
+
+7:A system with at least 6GB of RAM and 2 CPU cores. 
+9:For a more detailed list of requirements, see the requirements page . 
+
+===== S10 TrueNAS Hardware Guide =====
+URL: https://www.truenas.com/docs/scale/gettingstarted/tnhardwareguide/
+
+507:Edit page TrueNAS Development Documentation This content follows experimental development changes in TrueNAS 28, a future version of TrueNAS. Use the Product and Version selectors above to view content specific to a stable software release. TrueNAS Hardware Guide 23 minute read. Last Modified 2026-09-11 09:36 EDT TrueNAS Enterprise systems use components that are qualified and tested by the TrueNAS team to offer the best storage and performance with TrueNAS Enterprise Edition. This guide will go over the minimum hardware requirements and offer suggestions for TrueNAS Community Edition user
+508:Processor Memory Boot Device Storage Any x86_64 compatible (Intel or AMD) processor 8 GB memory 20 GB SSD boot device Two identically-sized devices for a single storage pool Storage Considerations
+
+===== S11 Seafile 12.0 手册：System requirements =====
+URL: https://manual.seafile.com/12.0/setup/system_requirements/
+
+196:The system requirements in this document refer to the minimum system hardware requirements are the suggestions to smooth operation of Seafile ( network connection is not discussed here ). If not otherwise specified, it will apply to all deployment scenarios , but for binary installations , the libraries we provided in the documents are only supporting the following operation systems : 
+207:CPU requirements : 2 cores, more than 2G Hz are recommended 
+218:CPU Requirements 
+253:If your machine dose not have enough requirements, 2 Cores and 2GB RAM are minimum by chosing one of following two ways after first-time deployment : 
+
+===== GitHub API: OpenListTeam/OpenList 最新 release（标签与 arm64 资产） =====
+URL: https://api.github.com/repos/OpenListTeam/OpenList/releases/latest
+
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-android-arm64.tar.gz
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-darwin-arm64.tar.gz
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-freebsd-arm64.tar.gz
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-linux-arm64.tar.gz
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-linux-musl-arm64.tar.gz
+https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-windows-arm64.zip
+v4.2.10
+
+===== GitHub API: filebrowser/filebrowser 最新 release（标签与 arm64 资产） =====
+URL: https://api.github.com/repos/filebrowser/filebrowser/releases/latest
+
+https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/darwin-arm64-filebrowser.tar.gz
+https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/freebsd-arm64-filebrowser.tar.gz
+https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/linux-arm64-filebrowser.tar.gz
+https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/openbsd-arm64-filebrowser.tar.gz
+https://github.com/filebrowser/filebrowser/releases/download/v2.63.23/windows-arm64-filebrowser.zip
+v2.63.23
+
+===== GitHub API: syncthing/syncthing 最新 release（标签与 arm64 资产） =====
+URL: https://api.github.com/repos/syncthing/syncthing/releases/latest
+
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-freebsd-arm64-v2.2.0.tar.gz
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-linux-arm64-v2.2.0.tar.gz
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-macos-arm64-v2.2.0.zip
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-openbsd-arm64-v2.2.0.tar.gz
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-arm64-v2.2.0.zip
+https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing_2.2.0_arm64.deb
+v2.2.0
+
+===== GitHub API: cloudreve/cloudreve 最新 release（标签与 arm64 资产） =====
+URL: https://api.github.com/repos/cloudreve/cloudreve/releases/latest
+
+4.20.0
+https://github.com/cloudreve/cloudreve/releases/download/4.20.0/cloudreve_4.20.0_darwin_arm64.tar.gz
+https://github.com/cloudreve/cloudreve/releases/download/4.20.0/cloudreve_4.20.0_freebsd_arm64.tar.gz
+https://github.com/cloudreve/cloudreve/releases/download/4.20.0/cloudreve_4.20.0_linux_arm64.tar.gz
+https://github.com/cloudreve/cloudreve/releases/download/4.20.0/cloudreve_4.20.0_windows_arm64.zip
+
+===== S16 新浪科技/快科技：fnOS ARM 架构公测版发布 =====
+URL: https://tech.sina.cn/mobile/xp/2026-02-11/detail-inhmkcsc5344740.d.html
+
+快科技2月11日消息，日前，国产NAS系统开发商飞牛宣布，fnOS  ARM 架构公测版正式发布。  这意味着fnOS将不再局限于x86平台，  ARM版基于Debian开发，机顶盒、ARM开发板、ARM架构NAS硬件、甚至 苹果 笔记本都将有机会运行飞牛系统。    
+目前已适配的平台如下：   1、 瑞芯微 RK 3XXX全系列；  2、电视盒子常见的Amlogic S905x系列、全志平台；  3、苹果M系列的虚拟化环境；  4、飞腾、华为鲲鹏等ARM架构平台。  
+
+===== S17 ophub/fnnas issue #21（标题与日期） =====
+URL: https://github.com/ophub/fnnas/issues/21
+
+"state": "open"
+"created_at": "2026-01-07T13:24:23Z"
+"updated_at": "2026-12-15T03:50:47Z"
+
+===== S18 第三方页面：fnOS ARM 公测版适配清单 =====
+URL: https://www.vpsofnas.cyou/fei-niu-fnosarm-gong-ce-ban
+
+飞牛 fnOS ARM 公测版于 2026 年 2 月正式发布，首批适配 42 款设备，覆盖瑞芯微、晶晨、全志等主流 ARM 平台，甚至支持苹果 M 系列虚拟机环境。本文基于官方公告与社区实测，梳理了适配设备分类、安装前评估要点以及分平台的刷机思路，帮你在动手前判断手里的电视盒子、开发板或旧手机是否值得折腾。同时提醒公测版的风险边界与安全注意事项，避免把重要数据放在测试系统上。 
+首先是瑞芯微 RK 系列，这是目前 ARM 公测版里讨论度最高、社区资料最丰富的一类。从 RK3328、RK3399 到 RK3566、RK3568、RK3588 都在支持范围内，覆盖了从矿渣到中高性能开发板的完整梯度。其中 RK3588 和 RK3566 是玩家关注的重点，前者拥有较强的 NPU 和编解码能力，后者则因为大量出现在廉价 NAS 成品和电视盒子里而成为性价比之选。社区实测中，RK3566 运行飞牛后做硬解转码，4K HEVC 视频的 CPU 占用能控制在个位数，功耗和发热表现比纯软件解码好得多。 
+
+===== S19 快速使用手册：LubanCat-1系列硬件介绍（1N 资源表） =====
+URL: https://doc.embedfire.com/linux/rk356x/quick_start/zh/latest/quick_start/lubancat/lubancat1.html
+
+245-电源接口 
+247-主芯片 
+249-内存 
+251-存储 
+255-以太网 
+256-10/100/1000M自适应以太网口x2 
+257-USB2.0 
+259-USB2.0 
+
+===== S20 快速使用手册：启动系统与系统登录（电源规格） =====
+URL: https://doc.embedfire.com/linux/rk356x/quick_start/zh/latest/quick_start/board_startup/board_startup.html
+
+30:使用电源给板卡供电时需注意标注的电源规格为最低规格，如果接入的外设较多，请使用同等电压更大功率的电源。 
+78:Type-C( 5V &#64; 3A ) 

@@ -1,0 +1,65 @@
+watch start 13:40:38, uptime 473.43s
+[    0.786862] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    1.073272] usb usb1: Product: EHCI Host Controller
+[    1.073291] usb usb1: Manufacturer: Linux 4.19.232 ehci_hcd
+[    1.089901] usb usb2: Product: EHCI Host Controller
+[    1.089919] usb usb2: Manufacturer: Linux 4.19.232 ehci_hcd
+[    1.150534] usb usb3: Product: Generic Platform OHCI controller
+[    1.150548] usb usb3: Manufacturer: Linux 4.19.232 ohci_hcd
+[    1.210521] usb usb4: Product: Generic Platform OHCI controller
+[    1.210535] usb usb4: Manufacturer: Linux 4.19.232 ohci_hcd
+[    1.213417] usb usb5: Product: xHCI Host Controller
+[    1.213432] usb usb5: Manufacturer: Linux 4.19.232 xhci-hcd
+[    1.214637] usb usb6: Product: xHCI Host Controller
+[    1.214655] usb usb6: Manufacturer: Linux 4.19.232 xhci-hcd
+[    1.215862] usbcore: registered new interface driver uas
+[    1.215993] usbcore: registered new interface driver usb-storage
+[    2.219868] usb 6-1: new SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[    2.237618] usb 6-1: New USB device found, idVendor=174c, idProduct=55aa, bcdDevice= 1.00
+[    2.237665] usb 6-1: New USB device strings: Mfr=2, Product=3, SerialNumber=1
+[    2.237689] usb 6-1: Product: Ugreen Storage Device
+[    2.237708] usb 6-1: Manufacturer: Ugreen
+[    2.237724] usb 6-1: SerialNumber: 02200527058F
+[    2.264881] scsi host0: uas
+[    2.267516] scsi 0:0:0:0: Direct-Access     WDC WD40 PURX-69N96Y0     0    PQ: 0 ANSI: 6
+[    2.269619] sd 0:0:0:0: [sda] 7814037168 512-byte logical blocks: (4.00 TB/3.64 TiB)
+[    2.269700] sd 0:0:0:0: [sda] 4096-byte physical blocks
+[    2.269844] sd 0:0:0:0: [sda] Write Protect is off
+[    2.269870] sd 0:0:0:0: [sda] Mode Sense: 43 00 00 00
+[    2.270088] sd 0:0:0:0: [sda] Disabling FUA
+[    2.270114] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[    2.270248] sd 0:0:0:0: [sda] Optimal transfer size 33553920 bytes not a multiple of physical block size (4096 bytes)
+[    2.330770] sd 0:0:0:0: [sda] Attached SCSI disk
+[    9.696937] usb 6-1: reset SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[   10.210232] usb 6-1: reset SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[   13.710355] usb 6-1: reset SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[   14.403527] usb 6-1: reset SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[   15.513599] usb 6-1: reset SuperSpeed Gen 1 USB device number 2 using xhci-hcd
+[   16.053803] usb 6-1: Device not responding to setup address.
+[   16.263230] usb 6-1: Device not responding to setup address.
+[   16.473187] usb 6-1: device not accepting address 2, error -71
+[   16.666558] usb 6-1: Device not responding to setup address.
+[   16.873230] usb 6-1: Device not responding to setup address.
+[   17.079888] usb 6-1: device not accepting address 2, error -71
+[   17.287678] usb 6-1: Device not responding to setup address.
+[   17.496592] usb 6-1: Device not responding to setup address.
+[   17.703120] usb 6-1: device not accepting address 2, error -71
+[   17.896538] usb 6-1: Device not responding to setup address.
+[   18.106675] usb 6-1: Device not responding to setup address.
+[   18.313136] usb 6-1: device not accepting address 2, error -71
+[   18.486476] usb 6-1: USB disconnect, device number 2
+[   18.489353] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   18.706508] sd 0:0:0:0: [sda] Synchronize Cache(10) failed: Result: hostbyte=0x07 driverbyte=0x00
+[   19.746661] usb usb6-port1: Cannot enable. Maybe the USB cable is bad?
+watch end 13:45:39
+Bus 006 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 005 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 004 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 002 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 003 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+mmcblk0       7.3G disk      
+mmcblk0boot0    4M disk      
+mmcblk0boot1    4M disk      
+Read from remote host 192.168.31.98: Connection reset by peer
+client_loop: send disconnect: Connection reset by peer

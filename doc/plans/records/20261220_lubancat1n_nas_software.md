@@ -1,7 +1,7 @@
 ---
 title: 野火鲁班猫 1N 家庭网盘（局域网 NAS）软件选型调研
 summary: 梳理有哪些家庭网盘方案能在鲁班猫 1N（RK3566、2GB 内存、Ubuntu 20.04 arm64、USB 外接硬盘）上跑起来，作为后续实现计划的依据
-status: Idea          # Idea / Draft / Locked / Done
+status: Done          # Idea / Draft / Locked / Done
 class:                # S / M / L（成稿时填）
 type: research        # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
@@ -35,3 +35,7 @@ mr:                   # gsw-ship 开完 MR/PR 后填链接
 ## Steps
 
 ## Result
+
+2026-12-20 调研完成，产出：`doc/research/202612201356_鲁班猫1N家庭网盘方案调研.md`（附件在同名目录）。
+结论：有证据能跑的方案分三类——现有 Ubuntu 20.04 直接装 Samba、现有 Ubuntu 装 CasaOS（野火官方教程路径）、换刷 Debian lite 镜像后装 OpenMediaVault；TrueNAS SCALE 与 Immich 不满足硬件要求。
+前置问题：USB 硬盘在板子上留不住（两次开机分别掉线、无法枚举，报错都在 USB 3.0 链路上），原因未定位，需先解决。
