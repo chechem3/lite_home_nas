@@ -207,12 +207,14 @@ func under(child, parent string) bool {
 // hidden 报告这个条目要不要在界面上藏起来：各系统产生的杂项文件、上传中的临时文件，
 // 以及 NTFS 盘（Windows 格式的移动硬盘）上的系统文件夹。藏起来的条目列目录、搜索、打包时都不带上。
 // ".trash" 是以前回收站用的文件夹：现在没有回收站了，硬盘上可能还留着一个没清掉的。
+// ".fuse_hidden…" 是 NTFS 盘（ntfs-3g）上已经删掉、但还有程序开着的文件：驱动先把它的内容挪到这个名字下，
+// 等那个程序关掉才真正消失。这是驱动自己的东西，不给人看。
 func hidden(name string) bool {
 	switch name {
 	case ".DS_Store", "Thumbs.db", "desktop.ini", ".trash", "$RECYCLE.BIN", "System Volume Information":
 		return true
 	}
-	if strings.HasPrefix(name, "._") {
+	if strings.HasPrefix(name, "._") || strings.HasPrefix(name, ".fuse_hidden") {
 		return true
 	}
 	return strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".part")

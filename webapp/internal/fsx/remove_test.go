@@ -113,6 +113,8 @@ func TestSystemFoldersHidden(t *testing.T) {
 	writeFile(t, filepath.Join(s.root, "$RECYCLE.BIN", "old.txt"), "junk")
 	writeFile(t, filepath.Join(s.root, "System Volume Information", "x.txt"), "junk")
 	writeFile(t, filepath.Join(s.root, ".trash", "1-abcd0000", "item", "gone.txt"), "deleted long ago")
+	// NTFS 盘上删掉一个还有程序开着的文件时，驱动先留下这么一个名字（真机上见过）
+	writeFile(t, filepath.Join(s.root, ".fuse_hidden0002110700000088"), "pending delete")
 	if err := os.Mkdir(filepath.Join(s.root, ".trash-old"), 0o775); err != nil {
 		t.Fatal(err)
 	}
