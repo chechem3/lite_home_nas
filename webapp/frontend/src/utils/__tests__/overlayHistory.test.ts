@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 import {
+  KEEP_OPEN,
   closeAllOverlays,
   initOverlayHistory,
   overlayDepth,
@@ -155,5 +156,56 @@ describe('overlayHistory', () => {
     await waitPop()
     expect(close).not.toHaveBeenCalled()
     expect(overlayDepth()).toBe(0)
+  })
+
+  it('浮层可以先不关（编辑器里还有没保存的修改）：它留在最上面并补压一条记录，关它时弹出的确认框成了新的一层', async () => {
+    initOverlayHistory()
+    const scope = effectScope()
+    const ask = ref(false) // “放弃修改？”确认框
+    const editor = ref(false) // 预览层
+    let dirty = true
+    scope.run(() => useOverlay(ask, () => (ask.value = false)))
+    scope.run(() =>
+      useOverlay(editor, () => {
+        if (dirty) {
+          ask.value = true // 先问一句，这一层留着
+          return KEEP_OPEN
+        }
+        editor.value = false
+      })
+    )
+
+    editor.value = true
+    const before = history.length
+    history.back() // 系统返回（浏览器会丢掉“前进”方向的那条记录）
+    await waitPop()
+    expect(editor.value).toBe(true)
+    expect(ask.value).toBe(true)
+    expect(overlayDepth()).toBe(2)
+    expect(marked()).toBe(true)
+    // 后面压着两条：预览层一条、确认框一条
+    expect(history.length).toBe(before + 1)
+
+    // 选“继续编辑”：确认框关掉，预览层还在、还登记着
+    ask.value = false
+    await whenHistorySettled()
+    expect(overlayDepth()).toBe(1)
+    expect(editor.value).toBe(true)
+    expect(marked()).toBe(true)
+
+    // 再按系统返回：照样先问
+    history.back()
+    await waitPop()
+    expect(ask.value).toBe(true)
+    expect(overlayDepth()).toBe(2)
+
+    // 选“放弃”：确认框和预览层一起关掉，回到没有浮层的那条记录
+    dirty = false
+    ask.value = false
+    editor.value = false
+    await whenHistorySettled()
+    expect(overlayDepth()).toBe(0)
+    expect(marked()).toBe(false)
+    scope.stop()
   })
 })

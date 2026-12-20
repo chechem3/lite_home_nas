@@ -15,7 +15,11 @@
 import { onScopeDispose, watch } from 'vue'
 import type { WatchSource } from 'vue'
 
-type CloseFn = () => void
+/** 关掉一层浮层的函数。返回 KEEP_OPEN 表示这一层先不关（见 useOverlay） */
+type CloseFn = () => void | typeof KEEP_OPEN
+
+/** 关浮层的函数返回它，表示“这一层先不关”。不用 false：`() => (open.value = false)` 这样的写法返回的恰好是 false */
+export const KEEP_OPEN: unique symbol = Symbol('keep-open')
 
 interface Entry {
   close: CloseFn
@@ -67,13 +71,23 @@ function onPopState(): void {
     pendingPops--
     if (pendingPops === 0) flushWaiters()
   } else if (stack.length > 0) {
-    // 系统返回：关掉最上面的一层，页面不动
-    const top = stack.pop()
+    // 系统返回：关掉最上面的一层，页面不动。先从栈里摘掉：它正常关掉时就不会再退一次历史（浏览器已经退过了）
+    const depth = stack.length
+    const top = stack[depth - 1]
+    stack.pop()
     closingFromHistory = true
+    let keep = false
     try {
-      top?.close()
+      keep = top.close() === KEEP_OPEN
     } finally {
       closingFromHistory = false
+    }
+    if (keep) {
+      // 这一层不肯关：历史已经退了一步，补一条回来，保持“开着几层、后面压着几条”。
+      // 放回原来的位置——在关它的过程中新弹出来的确认框下面，系统返回才轮得到先关确认框
+      stack.splice(depth - 1, 0, top)
+      pushEntry()
+      return
     }
     syncBodyLock()
   }
@@ -129,6 +143,8 @@ export function closeAllOverlays(): Promise<void> {
 /**
  * 把一个“开着 / 关着”的状态登记为浮层。打开时压一条历史记录；关掉时（不管是按钮还是系统返回）把记录退回去。
  * requestClose 负责把状态改回关着：系统返回时由这里调用它。
+ * 它可以返回 KEEP_OPEN 表示“先不关”：比如编辑器里还有没保存的修改，这时它通常已经另外弹出了一个确认框
+ * （确认框自己也是一层浮层）。确认放弃以后由它自己把状态改成关着。
  * 只能在组件的 setup 里（或有作用域的地方）调用。
  */
 export function useOverlay(open: WatchSource<boolean>, requestClose: CloseFn): void {
