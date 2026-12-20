@@ -39,10 +39,11 @@ async function submit(): Promise<void> {
           class="login-input"
           placeholder="请输入访问密码"
           autocomplete="current-password"
+          data-testid="login-password"
           autofocus
         />
-        <div class="login-err">{{ error }}</div>
-        <button type="submit" class="btn btn-primary login-btn" :disabled="loading || password === ''">
+        <div class="login-err" data-testid="login-error">{{ error }}</div>
+        <button type="submit" class="btn btn-primary login-btn" data-testid="login-submit" :disabled="loading || password === ''">
           {{ loading ? '登录中…' : '登录' }}
         </button>
       </form>

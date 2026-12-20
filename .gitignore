@@ -5,6 +5,7 @@ output/
 # Web 应用的依赖和构建产物
 webapp/frontend/node_modules/
 webapp/frontend/dist/
+webapp/e2e/node_modules/
 webapp/internal/web/dist/*
 !webapp/internal/web/dist/.keep
 webapp/dist/

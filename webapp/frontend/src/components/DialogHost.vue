@@ -126,10 +126,10 @@ function fpJump(p: string): void {
           <!-- 确认 -->
           <template v-if="dialog.kind === 'confirm'">
             <div class="dlg-title">{{ dialog.title }}</div>
-            <p class="dlg-msg">{{ dialog.message }}</p>
+            <p class="dlg-msg" data-testid="dlg-msg">{{ dialog.message }}</p>
             <div class="dlg-actions">
-              <button class="btn" @click="resolveConfirm(false)">{{ dialog.cancelText }}</button>
-              <button class="btn" :class="dialog.danger ? 'btn-danger' : 'btn-primary'" @click="resolveConfirm(true)">
+              <button class="btn" data-testid="dlg-cancel" @click="resolveConfirm(false)">{{ dialog.cancelText }}</button>
+              <button class="btn" :class="dialog.danger ? 'btn-danger' : 'btn-primary'" data-testid="dlg-confirm" @click="resolveConfirm(true)">
                 {{ dialog.confirmText }}
               </button>
             </div>
@@ -144,12 +144,13 @@ function fpJump(p: string): void {
               v-model="input"
               class="dlg-input"
               :placeholder="dialog.placeholder"
+              data-testid="dlg-input"
               @keydown.enter.prevent="resolvePrompt(true)"
               @keydown.esc="resolvePrompt(false)"
             />
             <div class="dlg-actions">
-              <button class="btn" @click="resolvePrompt(false)">取消</button>
-              <button class="btn btn-primary" :disabled="input.trim() === ''" @click="resolvePrompt(true)">
+              <button class="btn" data-testid="dlg-cancel" @click="resolvePrompt(false)">取消</button>
+              <button class="btn btn-primary" :disabled="input.trim() === ''" data-testid="dlg-confirm" @click="resolvePrompt(true)">
                 {{ dialog.confirmText }}
               </button>
             </div>
@@ -165,7 +166,7 @@ function fpJump(p: string): void {
               </div>
             </div>
             <div class="dlg-actions">
-              <button class="btn btn-primary" @click="closeInfo">关闭</button>
+              <button class="btn btn-primary" data-testid="dlg-close" @click="closeInfo">关闭</button>
             </div>
           </template>
 
@@ -173,13 +174,13 @@ function fpJump(p: string): void {
           <template v-else-if="dialog.kind === 'folder'">
             <div class="dlg-title">{{ dialog.title }}</div>
             <div class="fp-path">
-              <button class="crumb" @click="fpUp"><Icon name="chevron-left" :size="14" /></button>
+              <button class="crumb" aria-label="上一级" @click="fpUp"><Icon name="chevron-left" :size="14" /></button>
               <template v-for="(c, i) in fpCrumbs()" :key="c.path">
                 <button class="crumb" @click="fpJump(c.path)">{{ c.label }}</button>
                 <span v-if="i < fpCrumbs().length - 1" class="crumb-sep">›</span>
               </template>
             </div>
-            <div class="fp-list">
+            <div class="fp-list" data-testid="fp-list">
               <div v-if="fpLoading" class="state-hint">加载中…</div>
               <div v-else-if="fpError" class="state-hint">{{ fpError }}</div>
               <div v-else-if="fpDirs.length === 0" class="state-hint">此目录下没有子文件夹</div>
@@ -188,6 +189,7 @@ function fpJump(p: string): void {
                 v-else
                 :key="d.path"
                 class="entry-row"
+                data-testid="fp-item"
                 @click="fpEnter(d)"
               >
                 <FileIcon kind="dir" :size="36" />
@@ -198,8 +200,8 @@ function fpJump(p: string): void {
               </div>
             </div>
             <div class="fp-actions">
-              <button class="btn" @click="cancelFolder">取消</button>
-              <button class="btn btn-primary" @click="chooseFolder">{{ dialog.actionText }}</button>
+              <button class="btn" data-testid="fp-cancel" @click="cancelFolder">取消</button>
+              <button class="btn btn-primary" data-testid="fp-choose" @click="chooseFolder">{{ dialog.actionText }}</button>
             </div>
           </template>
         </div>

@@ -56,7 +56,7 @@ function onInstall(): void {
 
     <!-- 存储空间 -->
     <div class="set-title">存储空间</div>
-    <div class="card set-card">
+    <div class="card set-card" data-testid="settings-usage">
       <div class="set-row" style="min-height: auto; padding: 14px 0; display: block">
         <template v-if="usageError">
           <span class="set-sub">{{ usageError }}</span>
@@ -84,7 +84,7 @@ function onInstall(): void {
       </div>
       <div class="set-row">
         <div class="set-label">退出登录</div>
-        <button class="btn" style="height: 36px; padding: 0 14px" @click="doLogout">退出</button>
+        <button class="btn" style="height: 36px; padding: 0 14px" data-testid="logout-btn" @click="doLogout">退出</button>
       </div>
     </div>
 
@@ -144,7 +144,7 @@ function onInstall(): void {
     <div class="card set-card">
       <div class="set-row">
         <div class="set-label">版本</div>
-        <div class="set-value">{{ session.version || '—' }}</div>
+        <div class="set-value" data-testid="settings-version">{{ session.version || '—' }}</div>
       </div>
     </div>
   </div>

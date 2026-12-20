@@ -220,6 +220,7 @@ function downloadCur(): void {
 <template>
   <div
     class="imgview"
+    data-testid="image-viewer"
     @touchstart="onTouchStart"
     @touchmove="onTouchMove"
     @touchend="onTouchEnd"
@@ -227,9 +228,9 @@ function downloadCur(): void {
     @dblclick="onDblClick"
   >
     <header class="imgview-top">
-      <button class="icon-btn on-dark" aria-label="关闭" @click="emit('close')"><Icon name="close" :size="22" /></button>
-      <div v-if="props.images.length > 0" class="imgview-count">{{ idx + 1 }} / {{ props.images.length }}</div>
-      <button class="icon-btn on-dark" aria-label="下载" @click="downloadCur"><Icon name="download" :size="22" /></button>
+      <button class="icon-btn on-dark" aria-label="关闭" data-testid="viewer-close" @click="emit('close')"><Icon name="close" :size="22" /></button>
+      <div v-if="props.images.length > 0" class="imgview-count" data-testid="viewer-count">{{ idx + 1 }} / {{ props.images.length }}</div>
+      <button class="icon-btn on-dark" aria-label="下载" data-testid="viewer-download" @click="downloadCur"><Icon name="download" :size="22" /></button>
     </header>
 
     <div class="imgview-stage" @click.self="emit('close')">

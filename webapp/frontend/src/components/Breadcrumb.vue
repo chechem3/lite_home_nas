@@ -25,11 +25,12 @@ const crumbs = computed<Crumb[]>(() => {
 </script>
 
 <template>
-  <nav class="crumbs" aria-label="所在位置">
+  <nav class="crumbs" aria-label="所在位置" data-testid="breadcrumb">
     <template v-for="(c, i) in crumbs" :key="c.path">
       <button
         class="crumb"
         :class="{ active: i === crumbs.length - 1 }"
+        data-testid="crumb"
         @click="emit('navigate', c.path)"
       >
         {{ c.label }}

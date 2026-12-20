@@ -68,7 +68,7 @@ function subText(e: Entry): string {
       <p>暂无最近修改的文件</p>
     </div>
 
-    <div v-else class="entry-list">
+    <div v-else class="entry-list" data-testid="recent-list">
       <EntryItem
         v-for="e in entries"
         :key="e.path"

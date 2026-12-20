@@ -121,8 +121,8 @@ function sub2Text(t: TrashEntry): string {
     <header class="topbar">
       <div class="topbar-logo"><Icon name="trash" :size="24" /></div>
       <h1 class="topbar-title">回收站</h1>
-      <button v-if="!selectMode && entries.length > 0" class="text-btn danger" @click="emptyTrash">清空</button>
-      <button v-if="entries.length > 0" class="text-btn" @click="toggleAll">
+      <button v-if="!selectMode && entries.length > 0" class="text-btn danger" data-testid="trash-empty" @click="emptyTrash">清空</button>
+      <button v-if="entries.length > 0" class="text-btn" data-testid="trash-select-all" @click="toggleAll">
         {{ selection.size === entries.length && entries.length > 0 ? '取消全选' : '全选' }}
       </button>
     </header>
@@ -149,7 +149,7 @@ function sub2Text(t: TrashEntry): string {
     </div>
 
     <template v-else>
-      <div class="entry-list">
+      <div class="entry-list" data-testid="trash-list">
         <EntryItem
           v-for="t in entries"
           :key="t.id"
@@ -166,10 +166,10 @@ function sub2Text(t: TrashEntry): string {
       </div>
 
       <div v-if="selectMode" class="sel-bar">
-        <button class="sel-action" @click="restoreSel">
+        <button class="sel-action" data-testid="trash-restore" @click="restoreSel">
           <Icon name="restore" :size="21" /><span>恢复</span>
         </button>
-        <button class="sel-action danger" @click="purgeSel">
+        <button class="sel-action danger" data-testid="trash-purge" @click="purgeSel">
           <Icon name="trash" :size="21" /><span>彻底删除</span>
         </button>
       </div>

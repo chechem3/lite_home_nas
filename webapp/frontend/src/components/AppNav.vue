@@ -37,6 +37,7 @@ function go(item: NavItem): void {
       :key="it.name"
       class="nav-item"
       :class="{ active: route.name === it.name }"
+      :data-testid="'nav-' + it.name"
       @click="go(it)"
     >
       <Icon :name="it.icon" :size="22" />

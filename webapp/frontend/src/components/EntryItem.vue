@@ -48,6 +48,8 @@ const cellSelected = computed(() => props.variant === 'cell' && props.selected)
 <template>
   <div
     :class="[rootClass, { sel: cellSelected }]"
+    data-testid="entry-item"
+    :data-name="props.entry.name"
     @click="onActivate"
     @touchstart="lp.start"
     @touchmove="lp.move"
@@ -61,17 +63,18 @@ const cellSelected = computed(() => props.variant === 'cell' && props.selected)
         class="check"
         :class="{ on: props.selected }"
         aria-label="选择"
+        data-testid="entry-check"
         @click.stop="emit('select', props.entry)"
       >
         <Icon v-if="props.selected" name="check" :size="15" />
       </button>
       <EntryThumb v-else-if="props.thumb" class="row-thumb" :entry="props.entry" />
       <div class="row-main">
-        <div class="row-name">{{ props.entry.name }}</div>
+        <div class="row-name" data-testid="entry-name">{{ props.entry.name }}</div>
         <div v-if="props.sub" class="row-sub">{{ props.sub }}</div>
         <div v-if="props.sub2" class="row-sub">{{ props.sub2 }}</div>
       </div>
-      <button v-if="props.more" class="icon-btn row-more" aria-label="更多操作" @click.stop="emit('menu', props.entry)">
+      <button v-if="props.more" class="icon-btn row-more" aria-label="更多操作" data-testid="entry-more" @click.stop="emit('menu', props.entry)">
         <Icon name="dots" :size="20" />
       </button>
     </template>
@@ -82,13 +85,14 @@ const cellSelected = computed(() => props.variant === 'cell' && props.selected)
           class="check grid-check"
           :class="{ on: props.selected }"
           aria-label="选择"
+          data-testid="entry-check"
           @click.stop="emit('select', props.entry)"
         >
           <Icon v-if="props.selected" name="check" :size="15" />
         </button>
         <EntryThumb :entry="props.entry" class="grid-thumb-fill" />
       </div>
-      <div class="grid-name">{{ props.entry.name }}</div>
+      <div class="grid-name" data-testid="entry-name">{{ props.entry.name }}</div>
     </template>
   </div>
 </template>

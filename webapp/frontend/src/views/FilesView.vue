@@ -390,18 +390,18 @@ function goParent(): void {
     <!-- 顶栏 -->
     <header class="topbar">
       <template v-if="!selectMode">
-        <button v-if="dirPath !== ''" class="icon-btn" aria-label="上一级" @click="goParent">
+        <button v-if="dirPath !== ''" class="icon-btn" aria-label="上一级" data-testid="files-back" @click="goParent">
           <Icon name="chevron-left" :size="24" />
         </button>
         <div v-else class="topbar-logo"><Icon name="cloud" :size="26" /></div>
         <h1 class="topbar-title">{{ title }}</h1>
-        <button class="icon-btn" aria-label="搜索" @click="openSearch"><Icon name="search" :size="22" /></button>
-        <button class="icon-btn" aria-label="更多" @click="moreOpen = true"><Icon name="dots" :size="22" /></button>
+        <button class="icon-btn" aria-label="搜索" data-testid="files-search" @click="openSearch"><Icon name="search" :size="22" /></button>
+        <button class="icon-btn" aria-label="更多" data-testid="files-more" @click="moreOpen = true"><Icon name="dots" :size="22" /></button>
       </template>
       <template v-else>
-        <button class="icon-btn" aria-label="退出多选" @click="exitSelect"><Icon name="close" :size="22" /></button>
-        <div class="topbar-title sel-title">已选 {{ selection.size }} 项</div>
-        <button class="text-btn" @click="selectAllVisible">
+        <button class="icon-btn" aria-label="退出多选" data-testid="exit-select" @click="exitSelect"><Icon name="close" :size="22" /></button>
+        <div class="topbar-title sel-title" data-testid="sel-count">已选 {{ selection.size }} 项</div>
+        <button class="text-btn" data-testid="select-all" @click="selectAllVisible">
           {{ selection.size === visible.length && visible.length > 0 ? '取消全选' : '全选' }}
         </button>
       </template>
@@ -440,12 +440,12 @@ function goParent(): void {
     <div v-else-if="visible.length === 0" class="state">
       <div class="state-ic"><Icon name="folder" :size="34" /></div>
       <p>这里还没有文件</p>
-      <button class="btn btn-primary" @click="pickFiles">上传文件</button>
+      <button class="btn btn-primary" data-testid="empty-upload" @click="pickFiles">上传文件</button>
     </div>
 
     <!-- 列表 / 网格 -->
     <template v-else>
-      <div v-if="settings.view === 'list'" class="entry-list">
+      <div v-if="settings.view === 'list'" class="entry-list" data-testid="file-list">
         <EntryItem
           v-for="e in visible"
           :key="e.path"
@@ -459,7 +459,7 @@ function goParent(): void {
           @menu="menuEntry = $event"
         />
       </div>
-      <div v-else class="entry-grid">
+      <div v-else class="entry-grid" data-testid="grid-view">
         <EntryItem
           v-for="e in visible"
           :key="e.path"
@@ -474,25 +474,25 @@ function goParent(): void {
     </template>
 
     <!-- 悬浮按钮 -->
-    <button v-if="!selectMode && !searchOpen" class="fab" aria-label="添加" @click="fabOpen = true">
+    <button v-if="!selectMode && !searchOpen" class="fab" aria-label="添加" data-testid="fab-add" @click="fabOpen = true">
       <Icon name="plus" :size="26" />
     </button>
 
     <!-- 多选操作栏 -->
     <div v-if="selectMode" class="sel-bar">
-      <button class="sel-action" @click="doMove(selectedPaths)">
+      <button class="sel-action" data-testid="act-move" @click="doMove(selectedPaths)">
         <Icon name="move" :size="21" /><span>移动到</span>
       </button>
-      <button class="sel-action" @click="doCopy(selectedPaths)">
+      <button class="sel-action" data-testid="act-copy" @click="doCopy(selectedPaths)">
         <Icon name="copy" :size="21" /><span>复制到</span>
       </button>
-      <button class="sel-action" @click="downloadSelection">
+      <button class="sel-action" data-testid="act-download" @click="downloadSelection">
         <Icon name="download" :size="21" /><span>下载</span>
       </button>
-      <button class="sel-action danger" @click="deleteEntries(selectedPaths)">
+      <button class="sel-action danger" data-testid="act-delete" @click="deleteEntries(selectedPaths)">
         <Icon name="trash" :size="21" /><span>删除</span>
       </button>
-      <button class="sel-action" :disabled="!canRename" @click="renameSelected">
+      <button class="sel-action" :disabled="!canRename" data-testid="act-rename" @click="renameSelected">
         <Icon name="edit" :size="21" /><span>重命名</span>
       </button>
     </div>
@@ -507,18 +507,19 @@ function goParent(): void {
             v-model="q"
             placeholder="搜索当前目录"
             enterkeyhint="search"
+            data-testid="search-input"
             @keydown.enter="doSearch"
             @keydown.esc="closeSearch"
           />
         </div>
-        <button class="text-btn" @click="closeSearch">取消</button>
+        <button class="text-btn" data-testid="search-cancel" @click="closeSearch">取消</button>
       </div>
-      <div class="search-body">
+      <div class="search-body" data-testid="search-results">
         <div v-if="searching" class="state-hint">搜索中…</div>
         <div v-else-if="!searched" class="state-hint">输入关键字，回车搜索文件名</div>
         <div v-else-if="results.length === 0" class="state-hint">没有找到匹配的文件</div>
         <template v-else>
-          <div class="search-count">找到 {{ results.length }} 项</div>
+          <div class="search-count" data-testid="search-count">找到 {{ results.length }} 项</div>
           <EntryItem
             v-for="e in results"
             :key="e.path"
@@ -533,18 +534,18 @@ function goParent(): void {
     </div>
 
     <!-- 隐藏的上传输入 -->
-    <input ref="fileInputEl" type="file" multiple class="visually-hidden" @change="onPickFiles" />
-    <input ref="dirInputEl" type="file" multiple class="visually-hidden" @change="onPickFiles" />
+    <input ref="fileInputEl" type="file" multiple class="visually-hidden" data-testid="upload-file-input" @change="onPickFiles" />
+    <input ref="dirInputEl" type="file" multiple class="visually-hidden" data-testid="upload-folder-input" @change="onPickFiles" />
 
     <!-- FAB 菜单 -->
     <BottomSheet :open="fabOpen" title="添加" @close="fabOpen = false">
-      <button class="sheet-item" @click="pickFiles">
+      <button class="sheet-item" data-testid="fab-upload-file" @click="pickFiles">
         <span class="sheet-ic"><Icon name="upload" :size="20" /></span>上传文件
       </button>
-      <button class="sheet-item" @click="pickFolder">
+      <button class="sheet-item" data-testid="fab-upload-folder" @click="pickFolder">
         <span class="sheet-ic"><Icon name="upload-folder" :size="20" /></span>上传文件夹
       </button>
-      <button class="sheet-item" @click="fabNewFolder">
+      <button class="sheet-item" data-testid="fab-new-folder" @click="fabNewFolder">
         <span class="sheet-ic"><Icon name="new-folder" :size="20" /></span>新建文件夹
       </button>
     </BottomSheet>
@@ -556,6 +557,7 @@ function goParent(): void {
         :key="a.key"
         class="sheet-item"
         :class="{ danger: a.danger }"
+        :data-testid="'menu-' + a.key"
         @click="onMenuAction(a.key)"
       >
         <span class="sheet-ic"><Icon :name="a.icon" :size="20" /></span>{{ a.label }}
@@ -565,22 +567,22 @@ function goParent(): void {
     <!-- 更多菜单（排序 / 视图 / 全选） -->
     <BottomSheet :open="moreOpen" title="更多" @close="moreOpen = false">
       <div class="sheet-section">排序方式</div>
-      <button v-for="o in sortOptions" :key="o.key" class="sheet-row" @click="setSort(o.key)">
+      <button v-for="o in sortOptions" :key="o.key" class="sheet-row" :data-testid="'sort-' + o.key" @click="setSort(o.key)">
         <span>{{ o.label }}</span>
         <span class="row-check"><Icon v-if="settings.sort === o.key" name="check" :size="18" /></span>
       </button>
       <div class="sheet-section">顺序</div>
       <div class="seg">
-        <button :class="{ active: settings.order === 'asc' }" @click="setOrder('asc')">升序</button>
-        <button :class="{ active: settings.order === 'desc' }" @click="setOrder('desc')">降序</button>
+        <button :class="{ active: settings.order === 'asc' }" data-testid="order-asc" @click="setOrder('asc')">升序</button>
+        <button :class="{ active: settings.order === 'desc' }" data-testid="order-desc" @click="setOrder('desc')">降序</button>
       </div>
       <div class="sheet-section">视图</div>
       <div class="seg">
-        <button :class="{ active: settings.view === 'list' }" @click="setView('list')">列表</button>
-        <button :class="{ active: settings.view === 'grid' }" @click="setView('grid')">网格</button>
+        <button :class="{ active: settings.view === 'list' }" data-testid="view-list" @click="setView('list')">列表</button>
+        <button :class="{ active: settings.view === 'grid' }" data-testid="view-grid" @click="setView('grid')">网格</button>
       </div>
       <div class="sheet-divider" />
-      <button class="sheet-row" @click="selectAllFromMenu">
+      <button class="sheet-row" data-testid="select-all-menu" @click="selectAllFromMenu">
         <span class="sheet-ic"><Icon name="check-circle" :size="20" /></span>全选
       </button>
     </BottomSheet>

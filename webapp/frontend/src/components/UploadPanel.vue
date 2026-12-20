@@ -68,7 +68,7 @@ function onCancel(id: number): void {
   <Teleport to="body">
     <template v-if="uploads.tasks.length > 0">
       <!-- 最小化后的悬浮进度 -->
-      <button v-if="!open" class="upload-pill" @click="open = true">
+      <button v-if="!open" class="upload-pill" data-testid="upload-pill" @click="open = true">
         <Icon :name="hasActiveUploads ? 'upload' : 'check-circle'" :size="18" />
         <span v-if="hasActiveUploads">上传中 · {{ formatPercent(totalProgress) }}</span>
         <span v-else>上传完成</span>
@@ -76,9 +76,9 @@ function onCancel(id: number): void {
       </button>
 
       <!-- 展开的任务面板 -->
-      <div v-else class="upload-panel">
+      <div v-else class="upload-panel" data-testid="upload-panel">
         <div class="up-head">
-          <span class="up-title">{{ headerText }}</span>
+          <span class="up-title" data-testid="upload-panel-title">{{ headerText }}</span>
           <button v-if="doneCount + errorCount > 0" class="text-btn" @click="clearFinished">清除已结束</button>
           <button v-if="hasActiveUploads" class="icon-btn" aria-label="最小化" @click="open = false">
             <Icon name="minimize" :size="18" />
@@ -88,7 +88,7 @@ function onCancel(id: number): void {
           </button>
         </div>
         <div class="up-list">
-          <div v-for="t in uploads.tasks" :key="t.id" class="up-row">
+          <div v-for="t in uploads.tasks" :key="t.id" class="up-row" data-testid="upload-item">
             <div class="up-main">
               <div class="up-name">{{ t.name }}</div>
               <div class="up-sub" :class="{ 'up-err': t.status === 'error' }">{{ taskSub(t) }}</div>

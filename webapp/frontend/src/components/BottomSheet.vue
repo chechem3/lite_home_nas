@@ -25,8 +25,8 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <Transition name="sheet" :duration="{ enter: 300, leave: 220 }">
-      <div v-if="props.open" class="sheet-mask" @click.self="emit('close')">
-        <div class="sheet-panel" role="dialog" aria-modal="true">
+      <div v-if="props.open" class="sheet-mask" data-testid="sheet-mask" @click.self="emit('close')">
+        <div class="sheet-panel" role="dialog" aria-modal="true" data-testid="sheet-panel">
           <div class="sheet-grab" />
           <div v-if="props.title" class="sheet-title">{{ props.title }}</div>
           <slot />

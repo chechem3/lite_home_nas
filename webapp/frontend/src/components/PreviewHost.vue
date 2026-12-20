@@ -72,15 +72,15 @@ const unsupportedText = computed(() => {
   <Teleport to="body">
     <!-- duration 兜底：即使 transitionend 丢失（后台标签等）也能移除遮罩层 -->
     <Transition name="fade" :duration="{ enter: 220, leave: 200 }">
-      <div v-if="entry" class="preview-layer">
+      <div v-if="entry" class="preview-layer" data-testid="preview-layer">
         <!-- 图片走全屏查看器 -->
         <ImageViewer v-if="isImage" :images="images" :start-index="startIndex" @close="closePreview" />
 
         <div v-else class="preview-panel">
           <header class="preview-head">
-            <button class="icon-btn on-dark" aria-label="关闭" @click="closePreview"><Icon name="close" :size="22" /></button>
-            <div class="preview-title">{{ entry.name }}</div>
-            <button class="icon-btn on-dark" aria-label="下载" @click="download"><Icon name="download" :size="22" /></button>
+            <button class="icon-btn on-dark" aria-label="关闭" data-testid="preview-close" @click="closePreview"><Icon name="close" :size="22" /></button>
+            <div class="preview-title" data-testid="preview-title">{{ entry.name }}</div>
+            <button class="icon-btn on-dark" aria-label="下载" data-testid="preview-download" @click="download"><Icon name="download" :size="22" /></button>
           </header>
 
           <div class="preview-body">
@@ -93,6 +93,7 @@ const unsupportedText = computed(() => {
               controls
               playsinline
               preload="metadata"
+              data-testid="preview-video"
               @error="mediaFailed = true"
             />
             <!-- 音频 -->
@@ -102,15 +103,15 @@ const unsupportedText = computed(() => {
             </div>
             <!-- 文本 / 代码 -->
             <div v-else-if="kind === 'text'" class="preview-text-wrap">
-              <pre v-if="textData" class="preview-text">{{ textData.text }}</pre>
-              <div v-else-if="textError" class="preview-fallback"><p>{{ textError }}</p><button class="btn btn-primary" @click="download">下载文件</button></div>
+              <pre v-if="textData" class="preview-text" data-testid="preview-text">{{ textData.text }}</pre>
+              <div v-else-if="textError" class="preview-fallback" data-testid="preview-fallback"><p>{{ textError }}</p><button class="btn btn-primary" @click="download">下载文件</button></div>
               <div v-else class="preview-loading">加载中…</div>
               <div v-if="textData?.truncated" class="preview-note">内容过长，仅显示前 256KB</div>
             </div>
             <!-- PDF -->
-            <iframe v-else-if="kind === 'pdf'" :key="entry.path" class="preview-frame" :src="rawSrc" title="PDF 预览" />
+            <iframe v-else-if="kind === 'pdf'" :key="entry.path" class="preview-frame" :src="rawSrc" title="PDF 预览" data-testid="preview-frame" />
             <!-- 其他类型 -->
-            <div v-else class="preview-fallback">
+            <div v-else class="preview-fallback" data-testid="preview-fallback">
               <FileIcon :kind="kind === 'other' ? 'other' : kind" :size="72" />
               <p>{{ unsupportedText }}</p>
               <span class="preview-meta">{{ formatSize(entry.size) }} · {{ formatDate(entry.mtime) }}</span>
