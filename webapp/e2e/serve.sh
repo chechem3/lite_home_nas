@@ -24,10 +24,11 @@ if [ "$WEBAPP_DIR/frontend/dist/index.html" -nt "$EXE" ]; then
   exit 1
 fi
 
-# 临时目录转成 Windows 风格绝对路径传给程序
+# 临时目录转成 Windows 风格绝对路径传给程序。回收站放在共享目录里面（root/.trash），
+# 和板子上的摆法一样（硬盘的根目录是共享目录，回收站是它下面的 .trash）；程序启动时自己把它建出来
 TMP="$(mktemp -d -t nasweb-e2e-XXXXXXXX)"
 TMPWIN="$(cygpath -m "$TMP")"
-mkdir -p "$TMP/root" "$TMP/trash" "$TMP/data"
+mkdir -p "$TMP/root" "$TMP/data"
 
 # E2E_NO_PASSWORD 设了（任意非空值）就是不设密码的运行方式，用来测“打开就能用”
 if [ -n "${E2E_NO_PASSWORD:-}" ]; then
@@ -41,7 +42,7 @@ else
 fi
 
 CONFIG="$TMP/config.json"
-printf '{"root":"%s/root","trash":"%s/trash","data_dir":"%s/data","http_addr":"127.0.0.1:%s","username":"cat","password_hash":"%s"}' \
+printf '{"root":"%s/root","trash":"%s/root/.trash","data_dir":"%s/data","http_addr":"127.0.0.1:%s","username":"cat","password_hash":"%s"}' \
   "$TMPWIN" "$TMPWIN" "$TMPWIN" "$PORT" "$HASH" > "$CONFIG"
 
 PID=""

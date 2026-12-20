@@ -62,13 +62,17 @@ func wrapIO(err error, what string) error {
 
 // Store 是一个共享目录和它配套的回收站。
 type Store struct {
-	root     string // 共享目录（绝对路径）
-	realRoot string // 解析符号链接以后的共享目录
-	trash    string // 回收站目录（绝对路径）
-	now      func() time.Time
+	root      string // 共享目录（绝对路径）
+	realRoot  string // 解析符号链接以后的共享目录
+	trash     string // 回收站目录（绝对路径）
+	trashName string // 回收站放在共享目录里面时是它的名字（共享目录/.trash 就是 ".trash"）；放在外面时为空
+	now       func() time.Time
 }
 
-// New 建一个 Store。回收站必须和共享目录在同一个分区（删除才不用搬数据），且不能互相包含。
+// New 建一个 Store。回收站必须和共享目录在同一个分区（删除才不用搬数据）。
+// 回收站可以放在共享目录外面，也可以直接放在共享目录下面一层（比如 共享目录/.trash），
+// 这样回收站跟着数据走：换一块盘或换一个目录，不用另外指过去。放在里面时界面上不显示它，
+// 也不能通过文件的接口访问它（见 path 和 isTrashDir）。
 func New(root, trash string) (*Store, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -89,13 +93,20 @@ func New(root, trash string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if under(trash, root) || under(root, trash) {
+	trashName := ""
+	switch {
+	case samePath(trash, root) || under(root, trash):
 		return nil, fmt.Errorf("回收站 %s 不能和共享目录 %s 互相包含", trash, root)
+	case under(trash, root):
+		if !samePath(filepath.Dir(trash), root) {
+			return nil, errors.New("回收站放在共享目录里面时，只能直接放在共享目录下面一层")
+		}
+		trashName = filepath.Base(trash)
 	}
 	if err := os.MkdirAll(trash, 0o775); err != nil {
 		return nil, fmt.Errorf("建回收站目录：%w", err)
 	}
-	return &Store{root: root, realRoot: realRoot, trash: trash, now: time.Now}, nil
+	return &Store{root: root, realRoot: realRoot, trash: trash, trashName: trashName, now: time.Now}, nil
 }
 
 // Root 是共享目录的绝对路径。
@@ -156,6 +167,12 @@ func (s *Store) path(rel string) (string, error) {
 	return p, nil
 }
 
+// isTrashDir 报告 dir 里的 name 是不是回收站文件夹（回收站放在共享目录里面时，它就是共享目录下那一个）。
+// 列目录、搜索、遍历时用它把回收站整个跳过去。
+func (s *Store) isTrashDir(dir, name string) bool {
+	return s.trashName != "" && strings.EqualFold(name, s.trashName) && samePath(dir, s.root)
+}
+
 // dirPath 和 path 一样，另外要求它是一个已经存在的文件夹。
 func (s *Store) dirPath(rel string) (string, error) {
 	p, err := s.path(rel)
@@ -174,6 +191,8 @@ func (s *Store) dirPath(rel string) (string, error) {
 
 // checkInside 把 p 里已经存在的那一级解析符号链接，结果必须仍是共享目录本身或它的下级。
 // 这样，共享目录里指向外面的符号链接就碰不到外面的文件。
+// 回收站放在共享目录里面时，回收站本身和它里面的东西也不算共享目录里的文件，在这里一并拦下：
+// 读、写、改名、移动、上传都要先过这一关，用符号链接绕进去也一样。
 func (s *Store) checkInside(p string) error {
 	existing, rest := p, ""
 	for {
@@ -194,6 +213,11 @@ func (s *Store) checkInside(p string) error {
 	full := filepath.Join(resolved, rest)
 	if full != s.realRoot && !strings.HasPrefix(full, s.realRoot+string(filepath.Separator)) {
 		return errf(CodeInvalid, "路径超出了共享目录")
+	}
+	if s.trashName != "" {
+		if trash := filepath.Join(s.realRoot, s.trashName); samePath(full, trash) || under(full, trash) {
+			return errf(CodeInvalid, "回收站里的东西不能当普通文件访问，请到回收站里操作")
+		}
 	}
 	return nil
 }
@@ -318,7 +342,7 @@ func (s *Store) List(path, key, order string) ([]Entry, error) {
 	}
 	entries := make([]Entry, 0, len(dirents))
 	for _, d := range dirents {
-		if hidden(d.Name()) {
+		if hidden(d.Name()) || s.isTrashDir(dir, d.Name()) {
 			continue
 		}
 		// 符号链接按它指向的目标算

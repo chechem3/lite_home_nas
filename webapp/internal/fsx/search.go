@@ -34,7 +34,7 @@ func (s *Store) Search(query, base string, limit int, maxTime time.Duration) ([]
 		if p == start {
 			return nil
 		}
-		if hidden(d.Name()) {
+		if hidden(d.Name()) || s.isTrashDir(filepath.Dir(p), d.Name()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -63,7 +63,17 @@ func (s *Store) Recent(limit int) ([]Entry, error) {
 	}
 	files := []Entry{}
 	_ = filepath.WalkDir(s.root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p == s.root || hidden(d.Name()) || d.IsDir() {
+		if err != nil || p == s.root {
+			return nil
+		}
+		// 藏起来的文件夹整个跳过：回收站里的文件不算“最近修改过的文件”
+		if hidden(d.Name()) || s.isTrashDir(filepath.Dir(p), d.Name()) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
@@ -79,7 +89,7 @@ func (s *Store) Recent(limit int) ([]Entry, error) {
 }
 
 // Walk 遍历 path（文件或文件夹）里的每一个文件，对每个文件调用 fn，参数是绝对路径和它的信息。
-// 不进符号链接指向的文件夹，免得绕圈。
+// 不进符号链接指向的文件夹，免得绕圈；藏起来的文件夹（回收站、系统文件夹）也不进，里面的文件不会被带走。
 func (s *Store) Walk(path string, fn func(abs string, info os.FileInfo) error) error {
 	top, info, err := s.Stat(path)
 	if err != nil {
@@ -93,7 +103,10 @@ func (s *Store) Walk(path string, fn func(abs string, info os.FileInfo) error) e
 			return err
 		}
 		if d.IsDir() {
-			if p != top && d.Type()&os.ModeSymlink != 0 {
+			if p == top {
+				return nil
+			}
+			if d.Type()&os.ModeSymlink != 0 || hidden(d.Name()) || s.isTrashDir(filepath.Dir(p), d.Name()) {
 				return fs.SkipDir
 			}
 			return nil

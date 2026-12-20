@@ -443,11 +443,167 @@ func TestSymlinkCannotEscape(t *testing.T) {
 	f.Close()
 }
 
-func TestNewRejectsNestedTrash(t *testing.T) {
+func TestNewTrashLocation(t *testing.T) {
 	base := t.TempDir()
-	if _, err := New(base, filepath.Join(base, "trash")); err == nil {
-		t.Fatal("回收站在共享目录里面应该报错")
+	root := filepath.Join(base, "share")
+	if err := os.MkdirAll(root, 0o775); err != nil {
+		t.Fatal(err)
 	}
+	// 回收站放在共享目录外面
+	s, err := New(root, filepath.Join(base, "trash"))
+	if err != nil || s.trashName != "" {
+		t.Fatalf("回收站放在外面应该可以：%v %+v", err, s)
+	}
+	// 回收站直接放在共享目录下面一层：可以，记下它的名字
+	s, err = New(root, filepath.Join(root, ".trash"))
+	if err != nil || s.trashName != ".trash" {
+		t.Fatalf("回收站直接放在共享目录里面应该可以：%v %+v", err, s)
+	}
+	if info, err := os.Stat(s.trash); err != nil || !info.IsDir() {
+		t.Fatalf("回收站目录应该已经建好：%v", err)
+	}
+	// 其余几种互相包含的摆法都不行
+	for name, trash := range map[string]string{
+		"就是共享目录本身":   root,
+		"在共享目录里藏得更深": filepath.Join(root, "a", "trash"),
+		"把共享目录装在里面":  base,
+	} {
+		if _, err := New(root, trash); err == nil {
+			t.Errorf("%s：应该报错", name)
+		}
+	}
+}
+
+// TestTrashInsideRoot 回收站就放在共享目录里面。板子上用的是这种摆法：硬盘的根目录是共享目录，
+// 回收站是它下面的 .trash。删除、恢复照常；但回收站和里面的东西不能当普通文件看到或访问，
+// 搜索、最近文件、打包都不带上它。系统文件夹（$RECYCLE.BIN 这些）也一样不带。
+func TestTrashInsideRoot(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "share")
+	if err := os.MkdirAll(root, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(root, filepath.Join(root, ".trash"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "a.txt"), "aaa")
+	writeFile(t, filepath.Join(root, "d", "b.txt"), "bbb")
+	writeFile(t, filepath.Join(root, "$RECYCLE.BIN", "old.txt"), "junk")
+	writeFile(t, filepath.Join(root, "keep.txt"), "kkk")
+
+	ids, err := s.Delete([]string{"a.txt", "d"})
+	if err != nil || len(ids) != 2 {
+		t.Fatalf("删除：%v %v", err, ids)
+	}
+	fileID, dirID := ids[0], ids[1]
+	if data, err := os.ReadFile(filepath.Join(s.trash, fileID, "item")); err != nil || string(data) != "aaa" {
+		t.Fatalf("删掉的文件应该在回收站里：%v %q", err, data)
+	}
+	if data, err := os.ReadFile(filepath.Join(s.trash, dirID, "item", "b.txt")); err != nil || string(data) != "bbb" {
+		t.Fatalf("删掉的文件夹应该整个在回收站里：%v %q", err, data)
+	}
+	if list, err := s.TrashList(); err != nil || len(list) != 2 {
+		t.Fatalf("回收站列表：%v %v", err, list)
+	}
+
+	// 列目录看不到回收站，也看不到系统文件夹
+	entries, err := s.List("", "name", "asc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := join(names(entries)...); got != "keep.txt" {
+		t.Fatalf("根目录里不应该有回收站和系统文件夹：%s", got)
+	}
+	// 名字像回收站、但不是回收站的条目照常可用
+	if _, err := s.Mkdir("", ".trash-old"); err != nil {
+		t.Fatalf(".trash-old 是普通文件夹，应该能建：%v", err)
+	}
+	if _, err := s.Mkdir("", "d2/.trash"); err != nil {
+		t.Fatalf("子文件夹里的 .trash 也应该能建：%v", err)
+	}
+
+	// 按路径访问回收站和里面的东西都不行，换个大小写也不行
+	for _, p := range []string{".trash", ".TRASH", ".trash/" + fileID, ".trash/" + fileID + "/item"} {
+		_, _, err := s.Stat(p)
+		wantErr(t, err, CodeInvalid)
+	}
+	_, err = s.Open(".trash/" + fileID + "/item")
+	wantErr(t, err, CodeInvalid)
+	_, err = s.List(".trash", "name", "asc")
+	wantErr(t, err, CodeInvalid)
+	_, err = s.Mkdir("", ".trash/x")
+	wantErr(t, err, CodeInvalid)
+	_, err = s.Mkdir(".trash", "x")
+	wantErr(t, err, CodeInvalid)
+	_, err = s.Rename(".trash", "x")
+	wantErr(t, err, CodeInvalid)
+	wantErr(t, s.Move([]string{"keep.txt"}, ".trash"), CodeInvalid)
+	wantErr(t, s.Copy([]string{"keep.txt"}, ".trash"), CodeInvalid)
+	_, err = s.Delete([]string{".trash"})
+	wantErr(t, err, CodeInvalid)
+	_, _, err = s.Upload(".trash", "x.txt", "u1", strings.NewReader("x"), 0, true, false, nil)
+	wantErr(t, err, CodeInvalid)
+	// 上传的文件名可以带子目录：借它把文件放进回收站也不行
+	_, _, err = s.Upload("", ".trash/x.txt", "u2", strings.NewReader("x"), 0, true, false, nil)
+	wantErr(t, err, CodeInvalid)
+	_, err = s.UploadStatus(".trash", "x.txt", "u1")
+	wantErr(t, err, CodeInvalid)
+	wantErr(t, s.Walk(".trash", func(string, os.FileInfo) error { return nil }), CodeInvalid)
+	// 用符号链接绕进回收站也不行
+	if err := os.Symlink(s.trash, filepath.Join(root, "link")); err == nil {
+		_, err = s.Open("link/" + fileID + "/item")
+		wantErr(t, err, CodeInvalid)
+		_, err = s.Mkdir("", "link/x")
+		wantErr(t, err, CodeInvalid)
+	}
+
+	// 搜索、最近文件、遍历都跳过回收站和系统文件夹里的东西
+	found, err := s.Search("txt", "", 100, time.Second)
+	if err != nil || len(found) != 1 || found[0].Name != "keep.txt" {
+		t.Fatalf("搜索结果里不应该有回收站里的文件：%v %v", err, names(found))
+	}
+	recent, err := s.Recent(100)
+	if err != nil || len(recent) != 1 || recent[0].Name != "keep.txt" {
+		t.Fatalf("最近文件里不应该有回收站里的文件：%v %v", err, names(recent))
+	}
+	var seen []string
+	err = s.Walk("", func(abs string, info os.FileInfo) error {
+		seen = append(seen, s.relPath(abs))
+		return nil
+	})
+	if err != nil || join(seen...) != "keep.txt" {
+		t.Fatalf("Walk 根目录：%v %v", err, seen)
+	}
+
+	// 恢复：回到原来的位置
+	restored, err := s.Restore([]string{fileID, dirID})
+	if err != nil || join(restored...) != "a.txt|d" {
+		t.Fatalf("恢复：%v %v", err, restored)
+	}
+	for path, want := range map[string]string{"a.txt": "aaa", "d/b.txt": "bbb"} {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+		if err != nil || string(data) != want {
+			t.Fatalf("恢复后的 %s 不对：%v %q", path, err, data)
+		}
+	}
+	if list, err := s.TrashList(); err != nil || len(list) != 0 {
+		t.Fatalf("恢复以后回收站应该是空的：%v %v", err, list)
+	}
+
+	// 回收站条目记的原路径落在回收站里面（记录被改过）：不放回去
+	ids, err = s.Delete([]string{"keep.txt"})
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("删除：%v %v", err, ids)
+	}
+	metaPath := filepath.Join(s.trash, ids[0], "meta.json")
+	data, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, metaPath, strings.Replace(string(data), `"keep.txt"`, `".trash/keep.txt"`, 1))
+	_, err = s.Restore(ids)
+	wantErr(t, err, CodeInvalid)
 }
 
 func TestUniqueName(t *testing.T) {
