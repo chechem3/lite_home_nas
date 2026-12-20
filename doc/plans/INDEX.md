@@ -8,6 +8,6 @@
 | [lubancat1n_webapp](records/20261220_lubancat1n_webapp.md) | 鲁班猫家庭网盘 Web 应用：对标主流网盘、可添加到手机主屏幕 | Done | 手机上真机试“安装应用” |
 | [lubancat1n_disk_passwordless](records/20261220_lubancat1n_disk_passwordless.md) | 鲁班猫家庭网盘第二步：USB 硬盘作为存储、网页应用免密码 | Done | 无 |
 | [lubancat1n_webapp_nav_ux](records/20261221_lubancat1n_webapp_nav_ux.md) | 鲁班猫家庭网盘 Web 应用：系统返回键、滚动位置、图片查看手势 | Done | 无 |
-| [lubancat1n_webapp_file_ops](records/20261221_lubancat1n_webapp_file_ops.md) | 鲁班猫家庭网盘 Web 应用：新建文件与在线编辑文本 | Draft | gsw-approve |
+| [lubancat1n_webapp_file_ops](records/20261221_lubancat1n_webapp_file_ops.md) | 鲁班猫家庭网盘 Web 应用：新建文件与在线编辑文本 | Locked | gsw-implement |
 | [lubancat1n_webapp_remove_recent_trash](records/20261221_lubancat1n_webapp_remove_recent_trash.md) | 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站” | Done | 无 |
 | [lubancat1n_webapp_video_player](records/20261221_lubancat1n_webapp_video_player.md) | 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速） | Draft | gsw-approve |

@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：新建文件与在线编辑文本
 summary: “添加”菜单里可以新建空文件；文本文件能在网页里直接改并保存（保存时发现别处改过会提醒，不会盖掉）；另外加两个小的文件操作：复制文件名和路径、重命名时默认只选中名字
-status: Draft          # Idea / Draft / Locked / Done
+status: Locked         # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
