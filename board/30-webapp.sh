@@ -155,7 +155,7 @@ sed -e "s|@@ROOT@@|$share_dir|" -e "s|@@TRASH@@|$trash_dir|" -e "s|@@DATA_DIR@@|
     "$here/files/nasweb-config.json" > "$want_conf"
 if ! cmp -s "$want_conf" "$conf_dir/config.json"; then
   note "写入 $conf_dir/config.json"
-  install -o root -g "$run_user" -m 640 "$want_conf" "$conf_dir/config.json"
+  install -o root -g "$share_group" -m 640 "$want_conf" "$conf_dir/config.json"
   restart=1
 fi
 
