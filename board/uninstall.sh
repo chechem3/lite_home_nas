@@ -7,21 +7,27 @@ set -euo pipefail
 
 conf_file=/etc/samba/smb.conf.d/nas-share.conf
 main_conf=/etc/samba/smb.conf
-# 先停 socket：avahi-daemon 是 static 的话，有人连它的 socket 就会把它重新拉起来
-units=(avahi-daemon.socket smbd nmbd avahi-daemon)
+
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || { echo '请用 sudo 运行。' >&2; exit 1; }
 
-for s in "${units[@]}"; do
-  if systemctl is-active --quiet "$s" 2>/dev/null; then
-    echo "==> 停止 $s"
-    systemctl stop "$s"
-  fi
-  if systemctl is-enabled --quiet "$s" 2>/dev/null; then
-    echo "==> 取消 $s 的开机自启"
-    systemctl disable "$s" >/dev/null 2>&1 || true
+# 停用和取消开机自启用 disable --now 一步完成
+for s in smbd nmbd; do
+  if systemctl is-active --quiet "$s" 2>/dev/null || systemctl is-enabled --quiet "$s" 2>/dev/null; then
+    echo "==> 停止 $s 并取消开机自启"
+    systemctl disable --now "$s" >/dev/null 2>&1 || die "停用 $s 失败。"
   fi
 done
+
+# avahi 必须先取消自启再停：它被停掉后，系统里的 D-Bus 客户端会马上请求它并把它重新拉起，
+# 单独 stop 停不住（日志里是 "Activating via systemd: service name='org.freedesktop.Avahi'"）。
+# disable 会一并去掉这个激活别名，所以 disable --now 才停得下来；socket 和 service 写在同一条命令里
+if systemctl is-active --quiet avahi-daemon 2>/dev/null || systemctl is-enabled --quiet avahi-daemon 2>/dev/null \
+   || systemctl is-active --quiet avahi-daemon.socket 2>/dev/null; then
+  echo '==> 停止 avahi-daemon 并取消开机自启'
+  systemctl disable --now avahi-daemon.socket avahi-daemon.service >/dev/null 2>&1 || die '停用 avahi-daemon 失败。'
+fi
 
 # 10-samba.sh 加的标记行和它下面那行 include
 if [ -f "$main_conf" ] && grep -q '^# Added by lubancat-nas (board/10-samba.sh)' "$main_conf"; then
