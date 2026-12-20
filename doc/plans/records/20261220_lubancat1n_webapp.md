@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：对标主流网盘、可添加到手机主屏幕
 summary: 自己设计并实现家庭网盘的 Web 应用：手机优先的界面，功能对标主流网盘，可作为独立应用添加到手机主屏幕；后端是 Go 编译的单个可执行文件，自建 CA 提供 HTTPS
-status: Draft           # Idea / Draft / Locked / Done
+status: Locked          # Idea / Draft / Locked / Done
 class: L                # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
