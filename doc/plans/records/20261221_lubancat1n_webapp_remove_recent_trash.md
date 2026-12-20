@@ -1,14 +1,14 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站”
 summary: 出于隐私，去掉网页应用的“最近”和“回收站”两个功能：页面、导航项、后端接口全部移除，底部只留“文件”和“设置”；回收站去掉以后删除就是直接删除、无法恢复，删除前确认一次，对话框里写明
-status: Locked         # Idea / Draft / Locked / Done
+status: Done            # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
 packages: [webapp, board]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（电脑上没有 gh，开不了 PR；本地快进合并后推送，见 Result）
 ---
 
 ## Why
@@ -149,3 +149,7 @@ board/
 5. 更新 `board/README.md`、`webapp/README.md`、根目录 `README.md`（不再把这两个当功能介绍）；实现报告。
 
 ## Result
+
+2026-12-21：实现完成，本地快进合并到 `master`（提交 `431ba11`，功能分支已删）。电脑上没有 `gh`，开不了 PR，和上一轮一样本地合并后推送。板上运行的版本是 `ead6a70.202612210645`。验收检查 R1–R9、T1–T4 全部通过：本机端到端设了密码 55 通过 3 跳过、不设密码 51 通过 7 跳过；打到板子上 51 通过 7 跳过；R8 在真机上实测，开着文件时删文件夹约 2 秒后回 `409` 并说明原因，关掉文件后十几秒再删成功。
+
+计划之外，都是真机上才看到的：删掉一个电脑上还开着的单个文件后，NTFS 的驱动会留一个 `.fuse_hidden…` 的名字在文件夹里，加进了隐藏名单；Windows 关掉文件后还会再握着它十来秒，这段时间里删除照样回 `409`。实现报告：`doc/plans/records/20261221_lubancat1n_webapp_remove_recent_trash_plan/implementation.md`。
