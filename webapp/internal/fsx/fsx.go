@@ -113,7 +113,9 @@ func New(root, trash string) (*Store, error) {
 	if err := os.MkdirAll(trash, 0o775); err != nil {
 		return nil, fmt.Errorf("建回收站目录：%w", err)
 	}
-	return &Store{root: root, realRoot: realRoot, trash: trash, trashName: trashName, now: time.Now}, nil
+	s := &Store{root: root, realRoot: realRoot, trash: trash, trashName: trashName, now: time.Now}
+	s.sweepLeftovers()
+	return s, nil
 }
 
 // Root 是共享目录的绝对路径。

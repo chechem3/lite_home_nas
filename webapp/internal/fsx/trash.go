@@ -33,6 +33,9 @@ type trashMeta struct {
 
 var idRe = regexp.MustCompile(`^[0-9]+-[0-9a-f]{8}$`)
 
+// removeAll 删掉一个文件夹和里面的全部内容。写成变量是为了测试里能换成“文件夹暂时删不掉”的版本
+var removeAll = os.RemoveAll
+
 // newID 生成回收站条目的 id：纳秒时间戳加 4 个随机字节。
 func newID(now time.Time) string {
 	b := make([]byte, 4)
@@ -166,7 +169,7 @@ func (s *Store) TrashDelete(ids []string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.RemoveAll(entryDir); err != nil {
+		if err := removeEntry(entryDir); err != nil {
 			return wrapIO(err, "彻底删除")
 		}
 	}
@@ -180,11 +183,54 @@ func (s *Store) EmptyTrash() error {
 		return wrapIO(err, "读取回收站")
 	}
 	for _, d := range dirents {
-		if err := os.RemoveAll(filepath.Join(s.trash, d.Name())); err != nil {
+		if err := removeEntry(filepath.Join(s.trash, d.Name())); err != nil {
 			return wrapIO(err, "清空回收站")
 		}
 	}
 	return nil
+}
+
+// removeEntry 彻底删掉回收站里的一个条目：先删 meta.json（它在界面上立刻消失），再删整个文件夹。
+// NTFS 格式的硬盘上，一个文件要等最后一个打开它的程序关掉，名字才真正从文件夹里消失；Windows 那边
+// 通过共享刚读过它时常会这样。这时文件夹暂时删不掉，不算错：剩下的空壳下次启动或清空回收站时一并删掉。
+// 回收站里的零散文件（正常情况下没有）也在这里删掉。
+func removeEntry(entryDir string) error {
+	info, err := os.Lstat(entryDir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return os.Remove(entryDir)
+	}
+	if err := os.Remove(filepath.Join(entryDir, "meta.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	err = removeAll(entryDir)
+	if err != nil && stillOpen(err) {
+		return nil
+	}
+	return err
+}
+
+// stillOpen 报告删除文件夹失败的错误是不是“里面的文件还有程序开着”（见 removeEntry）：
+// 这种文件删掉以后名字还占着位置，文件夹报“不是空的”。
+func stillOpen(err error) bool {
+	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EBUSY)
+}
+
+// sweepLeftovers 清掉回收站里没有 meta.json 的条目：没删完的，或者 removeEntry 留下的空壳。
+// 它们在回收站里列不出来，也没法恢复。只在启动时做：那时不会有删除正在进行到一半。
+func (s *Store) sweepLeftovers() {
+	dirents, err := os.ReadDir(s.trash)
+	if err != nil {
+		return
+	}
+	for _, d := range dirents {
+		if d.IsDir() && exists(filepath.Join(s.trash, d.Name(), "meta.json")) {
+			continue
+		}
+		_ = removeEntry(filepath.Join(s.trash, d.Name()))
+	}
 }
 
 // relPath 把共享目录里的绝对路径变回接口用的相对路径。
