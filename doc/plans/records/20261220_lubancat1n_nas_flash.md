@@ -1,7 +1,7 @@
 ---
 title: 野火鲁班猫 1N（RK3566）：刷写工具、刷写方式与官方 SDK/镜像调研
 summary: 为把鲁班猫 1N 裸板做成家庭 NAS，先梳理需要哪些刷写工具、怎么刷写，以及官方 SDK 和已有官方镜像的刷写方式
-status: Idea          # Idea / Draft / Locked / Done
+status: Done          # Idea / Draft / Locked / Done
 class:                # S / M / L（成稿时填）
 type: research        # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
@@ -40,3 +40,6 @@ mr:                   # gsw-ship 开完 MR/PR 后填链接
 ## Steps
 
 ## Result
+
+2026-12-20 调研完成，产出：`doc/research/202612201102_鲁班猫1N刷写调研.md`（附件在同名目录）。
+结论：裸板刷系统不需要 SDK，用官方通用镜像 `lubancat-rk3566-*_update.img`，经 Type-C OTG 线 + RKDevTool（MASKROM）刷进 eMMC，或用 SDDiskTool 做 TF 启动卡；刷写工具与一个校验通过的官方镜像本机已有。

@@ -1,0 +1,5 @@
+command: md5sum "D:/Programs/20260712_RKDev/lubancat-rk3566-ubuntu20.04-lite-20260110_update/lubancat-rk3566-ubuntu20.04-lite-20260110_update.img"
+ran at: 2026-12-20 11:03:27 +0800
+
+-rw-r--r-- 1 bmwsh 197609 2165170762 Jan 10  2026 D:/Programs/20260712_RKDev/lubancat-rk3566-ubuntu20.04-lite-20260110_update/lubancat-rk3566-ubuntu20.04-lite-20260110_update.img
+3363b8dfaf969e5b256fb9637abb116a *D:/Programs/20260712_RKDev/lubancat-rk3566-ubuntu20.04-lite-20260110_update/lubancat-rk3566-ubuntu20.04-lite-20260110_update.img

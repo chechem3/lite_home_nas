@@ -1,0 +1,90 @@
+rk3566_rk3568-6.1内核镜像更新说明 #  
+鲁班猫通用镜像 #  
+rk3566：鲁班猫0系列和鲁班猫1系列全部板卡(不包含鲁班猫1HS) 
+rk3568：鲁班猫2系列全部板卡 
+lite版本：不含有桌面套件，仅可通过终端连接。 
+xfce版本：桌面版，安装了标准的xfce4桌面套件 
+Debian12 #  
+更新日期20260422 #  
+修复LubanCat-2IO无线网卡硬件阻塞的问题，拉高W_DISABLE引脚  
+修复LubanCat-1N设备树pcie_3v3电源  
+修复LubanCat-2N pcie节点地址错误  
+修复触摸goodix驱动使用加载固件方式时y轴无法配置问题  
+修复触摸中断pinctrl配置，解决因此导致触摸异常问题  
+修复RTL8821F驱动，修改phy亮灯规则，绿灯ACT，黄灯LINK  
+修复linux-headers中残留交叉编译时的x86架构工具，解决板卡上编译驱动失败的问题  
+新增10.1寸MIPI屏s8001280b1060b设备树插件  
+新增rtl8852无线网卡支持  
+新增ds18b20温湿度传感器支持  
+新增LubanCat-1(V2R3) BM8563 rtc设备树插件  
+新增IO扩展测试板设备树插件  
+新增通用MIPI屏幕设备树插件，并在U-boot总自动识别加载  
+新增LubanCat2/2N(V2-V3) i2c5-m0-disable设备树插件  
+新增cpuinfo驱动，显示芯片序列号  
+新增boot.src启动脚本中ramdisk和kernel镜像兼容名称加载，允许无ramdisk启动  
+新增linux-image安装时创建Image软链接到Image-$version，增加不同版本内核启动兼容性  
+新增usbmount软件包，存储设备插入时自动挂载到/media，检查并运行autorun.sh。  
+修改并规范设备树插件名称  
+删除canfd设备树插件，停止对CANFD相关功能的使用  
+内核版本：6.1.99-7  
+boot分区格式：extboot  
+Debian版本：12(bookworm)  
+RK3568系列支持板卡：LubanCat-2/2N/2IOB/2IOF/2H  
+rk3566系列支持板卡：LubanCat-1/1N/1IOF/1IOB/1H/0W/0N  
+镜像类型  
+处理器  
+镜像名  
+文件大小  
+MD5  
+桌面版(xfce)  
+rk3568  
+lubancat-rk3568-debian12-xfce-20260422_update.img  
+4.68GB  
+72102dbb58b6b491d25f11673ba12e4a  
+终端版(lite)  
+rk3568  
+lubancat-rk3568-debian12-lite-20260422_update.img  
+2.27GB  
+5671f8fea77ddbda83411eddb14b4131  
+桌面版(xfce)  
+rk3566  
+lubancat-rk3566-debian12-xfce-20260422_update.img  
+4.68GB  
+d8ca8fe58846c2e84138afce7312fc93  
+终端版(lite)  
+rk3566  
+lubancat-rk3566-debian12-lite-20260422_update.img  
+2.27GB  
+aee9b13fe539ddcdb4f10d598337d953  
+更新日期20250826 #  
+Linux6.1内核正式版镜像  
+内核版本：6.1.99-5  
+boot分区格式：extboot  
+Debian版本：12(bookworm)  
+RK3568系列支持板卡：LubanCat-2/2N/2IOB/2IOF/2H  
+rk3566系列支持板卡：LubanCat-1/1N/1IOF/1IOB/1H/0W/0N  
+镜像类型  
+处理器  
+镜像名  
+文件大小  
+MD5  
+桌面版(xfce)  
+rk3568  
+lubancat-rk3568-debian12-xfce-20250826_update.img  
+4.63GB  
+05b250751b59d789be64ea1e1d99a79c  
+终端版(lite)  
+rk3568  
+lubancat-rk3568-debian12-lite-20250826_update.img  
+2.23GB  
+a1b02fa2e150ab1cda78c6561bfc4e5c  
+桌面版(xfce)  
+rk3566  
+lubancat-rk3566-debian12-xfce-20250826_update.img  
+4.63GB  
+9a469e9f2198c66a9b7d511cd0f09d6b  
+终端版(lite)  
+rk3566  
+lubancat-rk3566-debian12-lite-20250826_update.img  
+2.23GB  
+97be6add19d1ded4ac94b92c4cdef755  

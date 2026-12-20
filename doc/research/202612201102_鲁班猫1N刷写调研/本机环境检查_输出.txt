@@ -1,0 +1,56 @@
+=== OS ===
+Microsoft Windows 11 家庭版 中文版
+=== Disks ===
+
+Number FriendlyName    BusType SizeGB PartitionStyle
+------ ------------    ------- ------ --------------
+     0 KPART512GBC2DVT NVMe     476.9 GPT           
+     1 CT500P3SSD8     NVMe     465.8 GPT           
+     2 CT1000P3SSD8    NVMe     931.5 GPT           
+
+
+
+=== USB / removable disk drives ===
+
+=== Card reader devices ===
+=== Installed programs matching flashing / build tools ===
+
+DisplayName       DisplayVersion
+-----------       --------------
+7-Zip 26.01 (x64) 26.01         
+DiskGenius V6.1.1               
+MobaXterm         26.4.0.5512   
+
+
+
+=== Tool commands on PATH ===
+git -> D:\ProgramFiles\Git\mingw64\bin\git.exe
+python -> C:\Users\bmwsh\AppData\Local\hermes\hermes-agent\venv\Scripts\python.exe
+wsl -> C:\WINDOWS\system32\wsl.exe
+=== WSL ===
+  NAME            STATE           VERSION
+* Ubuntu-24.04    Running         2
+
+=== Rockchip USB devices currently connected (VID 2207) ===
+
+Name                                               DeviceID                                     
+----                                               --------                                     
+Intel(R) Dynamic Application Loader Host Interface SWD\DRIVERENUM\OEM_DAL_COMPONENT&4&17EDE100&0
+
+
+
+=== Tool executables / images under common folders (depth 3) ===
+D:\Programs\20260712_RKDev\DriverAssitant_v5.13
+D:\Programs\20260712_RKDev\DriverAssitant_v5.13\DriverInstall.exe
+D:\Programs\20260712_RKDev\Linux_Upgrade_Tool_v2.36
+D:\Programs\20260712_RKDev\Linux_Upgrade_Tool_v2.36\upgrade_tool_v2.36_for_linux
+D:\Programs\20260712_RKDev\Linux_Upgrade_Tool_v2.36\upgrade_tool_v2.36_for_linux\upgrade_tool
+D:\Programs\20260712_RKDev\lubancat-rk3566-ubuntu20.04-lite-20260110_update\lubancat-rk3566-ubuntu20.04-lite-20260110_update.img
+D:\Programs\20260712_RKDev\RKDevTool_v3.37_for_window
+D:\Programs\20260712_RKDev\RKDevTool_v3.37_for_window\RKDevTool.exe
+D:\Programs\20260712_RKDev\RKDevTool_v3.37_for_window\rkspi_loader_lubancat_5.img
+D:\Programs\20260712_RKDev\DriverAssitant_v5.13.zip
+D:\Programs\20260712_RKDev\Linux_Upgrade_Tool_v2.36.zip
+D:\Programs\20260712_RKDev\RKDevTool_v3.37_for_window.7z
+C:\Program Files\NVIDIA Corporation\NVIDIA App\CEF\plugins\NVIDIA App\DriverInstall.dll
+=== done ===
