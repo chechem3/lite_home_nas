@@ -1,7 +1,7 @@
 ---
 title: 野火鲁班猫 1N：局域网文件共享（eMMC 起步）
 summary: 在现有 Ubuntu 系统上用 Samba 开出局域网文件共享，先放在板载 eMMC 上；部署脚本进仓库，电脑和板子用同一个 Git 项目，可重复执行、可回滚
-status: Locked        # Idea / Draft / Locked / Done
+status: Done            # Idea / Draft / Locked / Done
 class: M              # S / M / L（成稿时填）
 type:                 # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
@@ -224,4 +224,4 @@ sequenceDiagram
 
 ## Result
 
-2026-12-20：实现完成，本地快进合并到 `master`（提交 `95ae14b`，功能分支已删；本地仓库无远端仓库，无 MR/PR）。验收检查 S1–S7、G1、R1、R2 全部通过。R3（重启板子后复查）需要重启板子，待本人同意后补做，届时状态置 `Done`。实现报告：`doc/plans/records/20261220_lubancat1n_lan_fileshare_plan/implementation.md`。
+2026-12-20：实现完成，本地快进合并到 `master`（提交 `95ae14b`，功能分支已删；本地仓库无远端仓库，无 MR/PR）。验收检查 S1–S7、G1、R1、R2 全部通过。R3（重启板子后复查）于 2026-12-20 18:53 经本人同意重启板子后补做：约 20 秒后板子恢复联网，S1、S2、S4、S7、G1 通过。实现报告：`doc/plans/records/20261220_lubancat1n_lan_fileshare_plan/implementation.md`。
