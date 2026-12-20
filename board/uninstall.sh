@@ -11,6 +11,9 @@ conf_file=/etc/samba/smb.conf.d/nas-share.conf
 main_conf=/etc/samba/smb.conf
 
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+# rolled 记下刚回滚了什么，最后汇总成一行
+rolled_back=
+rolled() { rolled_back="${rolled_back:+$rolled_back、}$1"; }
 
 [ "$(id -u)" = 0 ] || { echo '请用 sudo 运行。' >&2; exit 1; }
 
@@ -18,13 +21,16 @@ die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 if systemctl is-active --quiet nasweb 2>/dev/null || systemctl is-enabled --quiet nasweb 2>/dev/null; then
   echo '==> 停止 nasweb 并取消开机自启'
   systemctl disable --now nasweb >/dev/null 2>&1 || die '停用 nasweb 失败。'
+  rolled '网页应用已停止并取消开机自启'
 fi
 
 # 文件共享：停用和取消开机自启用 disable --now 一步完成
+samba_was=0
 for s in smbd nmbd; do
   if systemctl is-active --quiet "$s" 2>/dev/null || systemctl is-enabled --quiet "$s" 2>/dev/null; then
     echo "==> 停止 $s 并取消开机自启"
     systemctl disable --now "$s" >/dev/null 2>&1 || die "停用 $s 失败。"
+    samba_was=1
   fi
 done
 
@@ -35,6 +41,7 @@ if systemctl is-active --quiet avahi-daemon 2>/dev/null || systemctl is-enabled 
    || systemctl is-active --quiet avahi-daemon.socket 2>/dev/null; then
   echo '==> 停止 avahi-daemon 并取消开机自启'
   systemctl disable --now avahi-daemon.socket avahi-daemon.service >/dev/null 2>&1 || die '停用 avahi-daemon 失败。'
+  samba_was=1
 fi
 
 # 10-samba.sh 加的标记行和它下面那行 include
@@ -47,12 +54,17 @@ if [ -f "$conf_file" ]; then
   echo "==> 删除 $conf_file"
   rm -f "$conf_file"
 fi
+if [ "$samba_was" = 1 ]; then
+  rolled '文件共享已停止并取消开机自启，共享配置已移除'
+fi
 
 # 网口限速（board/apply.sh net-100m 装的）也一并取消：放到最后，改它会打断网络一小会儿
 link_hook=/etc/NetworkManager/dispatcher.d/50-nas-link-speed
 if [ -f "$link_hook" ]; then
   bash "$(dirname "$0")/20-link.sh" auto
+  rolled '网口限速已取消'
+  echo '板子的网口在千兆下还丢包的话（SSH、apt 很慢），可以单独把限速装回来：board/apply.sh net-100m。'
 fi
 
-echo '已回滚：共享已停止并取消开机自启，共享配置已移除。'
+echo "已回滚：${rolled_back:-没有需要回滚的东西}。"
 echo '共享目录 /srv/nas/share 和里面的文件、已安装的软件包都保留。'
