@@ -73,6 +73,26 @@ func (a *API) meta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.st.EntryAt(abs, info))
 }
 
+// videoinfo 返回视频用的编码，放不了的时候用来告诉人是 H.265 还是 H.264。
+// 只读文件开头的一小段“目录”，不解码；不是 MP4 / MOV 这类文件的，codec 和 name 都是空串。
+func (a *API) videoinfo(w http.ResponseWriter, r *http.Request) {
+	abs, info, err := a.st.Stat(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if info.IsDir() {
+		writeErr(w, badRequest("这是一个文件夹，不是视频"))
+		return
+	}
+	codec, name, err := fsx.VideoCodec(abs)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"codec": codec, "name": name})
+}
+
 // ---- 新建、改名、移动、复制、删除 ----
 
 func (a *API) mkdir(w http.ResponseWriter, r *http.Request) {

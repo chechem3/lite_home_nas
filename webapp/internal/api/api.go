@@ -47,6 +47,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/fs/search", a.search)
 	mux.HandleFunc("GET /api/fs/usage", a.usage)
 	mux.HandleFunc("GET /api/fs/meta", a.meta)
+	mux.HandleFunc("GET /api/fs/videoinfo", a.videoinfo)
 	mux.HandleFunc("POST /api/fs/mkdir", a.mkdir)
 	mux.HandleFunc("POST /api/fs/create", a.create)
 	mux.HandleFunc("POST /api/fs/rename", a.rename)

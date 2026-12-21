@@ -669,3 +669,68 @@ func TestAPISaveTextRefuses(t *testing.T) {
 		t.Fatalf("硬盘上多出了文件：%v", names)
 	}
 }
+
+// movHeader 拼一个只有“目录”的 MOV 文件头：一条画面的轨道（编码标记是 codec，4 个字符），后面一条声音的轨道。
+// 没有画面数据，但和真文件一样能认出编码。
+func movHeader(codec string) []byte {
+	be := func(n uint32) []byte { return []byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)} }
+	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
+	box := func(typ string, body ...[]byte) []byte {
+		content := join(body...)
+		return join(be(uint32(8+len(content))), []byte(typ), content)
+	}
+	pad := func(n int) []byte { return make([]byte, n) }
+	track := func(handler, fourcc string) []byte {
+		return box("trak", box("mdia", box("hdlr", pad(8), []byte(handler), pad(12)), box("minf", box("stbl", box("stsd", be(0), be(1), box(fourcc, pad(78)))))))
+	}
+	return join(box("ftyp", []byte("qt  "), pad(12)), box("mdat", pad(64)), box("moov", track("vide", codec), track("soun", "mp4a")))
+}
+
+// videoinfo 在视频放不了时告诉人是 H.265 还是 H.264。不是 MP4 家族的、认不出来的，不报错，两项都是空串。
+func TestAPIVideoInfo(t *testing.T) {
+	e := newEnv(t)
+	e.wantStatus(e.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "登录")
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 8, 6))); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"IMG_0001.MOV": movHeader("hvc1"),
+		"clip.mp4":     movHeader("avc1"),
+		"movie.mkv":    {0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0, 1, 2, 3},
+		"broken.mp4":   movHeader("hvc1")[:30],
+		"pic.png":      pngBuf.Bytes(),
+	} {
+		if err := os.WriteFile(filepath.Join(e.root, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, want := range map[string][2]string{
+		"IMG_0001.MOV": {"hvc1", "H.265"},
+		"clip.mp4":     {"avc1", "H.264"},
+		"movie.mkv":    {"", ""},
+		"broken.mp4":   {"", ""},
+		"pic.png":      {"", ""},
+	} {
+		status, m := e.json("GET", "/api/fs/videoinfo?"+query("path", path), nil)
+		if status != 200 || m["codec"] != want[0] || m["name"] != want[1] {
+			t.Errorf("videoinfo %s：应回 %v，实际 %d %v", path, want, status, m)
+		}
+	}
+	e.wantStatus(e.do("GET", "/api/fs/videoinfo?"+query("path", "../x"), nil, nil), 400, "越界的路径")
+	if err := os.Mkdir(filepath.Join(e.root, "照片"), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	e.wantStatus(e.do("GET", "/api/fs/videoinfo?"+query("path", "照片"), nil, nil), 400, "文件夹")
+	e.wantStatus(e.do("GET", "/api/fs/videoinfo?"+query("path", "nope.mov"), nil, nil), 404, "不存在的文件")
+
+	// 没有登录时也要登录
+	res, err := http.Get(e.srv.URL + "/api/fs/videoinfo?path=clip.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 401 {
+		t.Fatalf("没登录访问 videoinfo 应回 401，实际 %d", res.StatusCode)
+	}
+}
