@@ -1,7 +1,7 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：更多媒体格式的预览（MOV、HEIC 等）
 summary: iPhone 拍的照片（HEIC）在列表里有缩略图、点开能看大图：板子上把它转成 JPEG 再给网页，结果缓存起来；放不了的视频说清楚是什么编码（H.265 还是 H.264）；缩略图缓存设上限，不撑满板子的系统盘
-status: Draft          # Idea / Draft / Locked / Done
+status: Locked         # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
