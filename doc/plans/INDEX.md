@@ -11,3 +11,4 @@
 | [lubancat1n_webapp_file_ops](records/20261221_lubancat1n_webapp_file_ops.md) | 鲁班猫家庭网盘 Web 应用：新建文件与在线编辑文本 | Done | 无 |
 | [lubancat1n_webapp_remove_recent_trash](records/20261221_lubancat1n_webapp_remove_recent_trash.md) | 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站” | Done | 无 |
 | [lubancat1n_webapp_video_player](records/20261221_lubancat1n_webapp_video_player.md) | 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速） | Done | 无 |
+| [lubancat1n_webapp_media_formats](records/20261221_lubancat1n_webapp_media_formats.md) | 鲁班猫家庭网盘 Web 应用：更多媒体格式的预览（MOV、HEIC 等） | Draft | gsw-approve |
