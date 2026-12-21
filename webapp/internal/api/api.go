@@ -130,6 +130,11 @@ func writeErr(w http.ResponseWriter, err error) {
 			Code: fsx.CodeUnsupported, Message: "这种文件不能这样处理"})
 		return
 	}
+	if errors.Is(err, thumbs.ErrNoConverter) {
+		// HEIC 一类的图片要靠板子上的转换工具，它没装：回 503，界面照 message 里说的提示怎么装
+		auth.WriteError(w, &auth.Error{Status: http.StatusServiceUnavailable, Code: "no_converter", Message: thumbs.NoConverterMessage})
+		return
+	}
 	auth.WriteError(w, nil)
 }
 

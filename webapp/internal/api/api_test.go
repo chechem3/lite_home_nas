@@ -32,6 +32,7 @@ type env struct {
 	srv    *httptest.Server
 	client *http.Client
 	root   string
+	thumbs *thumbs.Service
 }
 
 func newEnv(t *testing.T) *env {
@@ -66,7 +67,7 @@ func newEnvWithHash(t *testing.T, passwordHash string) *env {
 	srv := httptest.NewServer(New(st, svc, th, "test-1").Routes())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
-	return &env{t: t, srv: srv, client: &http.Client{Jar: jar}, root: share}
+	return &env{t: t, srv: srv, client: &http.Client{Jar: jar}, root: share, thumbs: th}
 }
 
 type resp struct {
@@ -732,5 +733,39 @@ func TestAPIVideoInfo(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 401 {
 		t.Fatalf("没登录访问 videoinfo 应回 401，实际 %d", res.StatusCode)
+	}
+}
+
+// HEIC 这类浏览器不认的图片：板子上没有转换工具时回 503，写明怎么装（电脑上没有这个工具，正好这样测）；
+// 内容根本不是 HEIF 的（只是扩展名叫 .heic，或者文件坏了）回 415。两种情况都不在缓存里留东西。
+func TestAPIThumbHeic(t *testing.T) {
+	e := newEnv(t)
+	e.thumbs.SetConverter("this-heif-convert-does-not-exist")
+	e.wantStatus(e.do("POST", "/api/login", mustJSON(t, map[string]string{"password": testPassword}), nil), 204, "登录")
+	for name, data := range map[string][]byte{
+		"IMG_0001.HEIC": append([]byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"), []byte("fake heic")...),
+		"broken.heic":   []byte("this is not a heif file"),
+	} {
+		if err := os.WriteFile(filepath.Join(e.root, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := e.do("GET", "/api/thumb?"+query("path", "IMG_0001.HEIC"), nil, nil)
+	e.wantStatus(r, 503, "没有转换工具")
+	var m map[string]any
+	if err := json.Unmarshal(r.body, &m); err != nil {
+		t.Fatal(err)
+	}
+	if msg, _ := m["message"].(string); m["error"] != "no_converter" || !strings.Contains(msg, "libheif-examples") {
+		t.Fatalf("503 应写明怎么装：%s", r.body)
+	}
+	if strings.Contains(r.header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("失败不该被长期缓存：%q", r.header.Get("Cache-Control"))
+	}
+	e.wantStatus(e.do("GET", "/api/thumb?"+query("path", "broken.heic"), nil, nil), 415, "坏的 HEIC")
+
+	if des, err := os.ReadDir(e.thumbs.Dir()); err != nil || len(des) != 0 {
+		t.Fatalf("缓存目录里不该留下东西：%v %v", des, err)
 	}
 }
