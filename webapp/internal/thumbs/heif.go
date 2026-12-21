@@ -95,38 +95,32 @@ func (s *Service) convert(abs string, mtime time.Time, size int, data []byte) er
 }
 
 // runConverter 调用 heif-convert 转换 abs，返回它转出来的完整 JPEG。
-// patched 不是 nil 时，转的是这份内容（写在缓存目录里的一个临时副本里），不是 abs 本身；原文件永远不动。
+// patched 不是 nil 时，转的是这份内容（写在一个临时目录里），不是 abs 本身；原文件永远不动。
+//
+// 每次转换用自己的一个临时目录，用完整个删掉：这个工具除了要的那张图，还会在输出旁边多写东西
+// （板子上实测：带深度图的照片，也就是 iPhone 人像模式拍的，会多写一个“-depth.jpg”）。
 //
 // 没装这个工具报 ErrNoConverter；转不出来、到时间还没转完，都报 ErrUnsupported（这个版本的 libheif 不认
-// AVIF、文件是坏的，都在这一类里）。临时文件用完就删。
+// AVIF、文件是坏的，都在这一类里）。
 func (s *Service) runConverter(abs string, patched []byte) ([]byte, error) {
 	tool, err := exec.LookPath(s.converter)
 	if err != nil {
 		return nil, ErrNoConverter
 	}
-	in := abs
-	if patched != nil {
-		tmpIn, err := os.CreateTemp(s.dir, "conv-*.heic")
-		if err != nil {
-			return nil, err
-		}
-		in = tmpIn.Name()
-		_, werr := tmpIn.Write(patched)
-		tmpIn.Close()
-		if werr != nil {
-			os.Remove(in)
-			return nil, werr
-		}
-		defer os.Remove(in)
-	}
-	// 这个工具按输出文件名的后缀决定写成什么格式，所以临时文件要以 .jpg 结尾
-	tmp, err := os.CreateTemp(s.dir, "conv-*.jpg")
+	tmpDir, err := os.MkdirTemp(s.dir, "conv-")
 	if err != nil {
 		return nil, err
 	}
-	out := tmp.Name()
-	tmp.Close()
-	os.Remove(out) // 让它自己来写这个文件
+	defer os.RemoveAll(tmpDir)
+
+	in := abs
+	if patched != nil {
+		in = filepath.Join(tmpDir, "in.heic")
+		if err := os.WriteFile(in, patched, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	out := filepath.Join(tmpDir, "out.jpg") // 这个工具按输出文件名的后缀决定写成什么格式
 
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
@@ -134,19 +128,13 @@ func (s *Service) runConverter(abs string, patched []byte) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, tool, "-q", strconv.Itoa(convertQuality), in, out)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		os.Remove(out)
 		// 日志里不写是哪张照片，只写工具说的原因
 		if ctx.Err() == nil && stderr.buf.Len() > 0 {
 			log.Printf("转换 HEIC 没成功：%s", firstLine(stderr.buf.String()))
 		}
 		return nil, ErrUnsupported
 	}
-	data, err := os.ReadFile(out)
-	os.Remove(out)
-	if err != nil {
-		return nil, err
-	}
-	return data, nil
+	return os.ReadFile(out)
 }
 
 func firstLine(s string) string {

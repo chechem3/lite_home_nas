@@ -37,7 +37,7 @@ func cacheTotal(t *testing.T, dir string) int64 {
 	return total
 }
 
-// 缓存到了上限：从最久没看的删起，删到目标为止。正在生成的（gen-*.tmp）和正在转换的（conv-*.jpg）不碰。
+// 缓存到了上限：从最久没看的删起，删到目标为止。正在生成的（gen-*.tmp）、转换用的临时目录（conv-*）不碰。
 func TestEvict(t *testing.T) {
 	dir := t.TempDir()
 	svc, err := New(dir)

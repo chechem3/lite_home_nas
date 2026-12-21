@@ -62,7 +62,8 @@ func (s *Service) evict() (int, error) {
 	var total int64
 	for _, d := range des {
 		name := d.Name()
-		// 只管生成好的缩略图。正在生成的（gen-*.tmp）和正在转换的（conv-*.jpg）不算，也不能碰
+		// 只管生成好的缩略图。正在生成的（gen-*.tmp）不算；转换是在一个 conv-* 的临时目录里进行的，
+		// 目录（和万一留在这一层、以 conv- 开头的旧东西）也不能碰
 		if d.IsDir() || !strings.HasSuffix(name, ".jpg") || strings.HasPrefix(name, "conv-") {
 			continue
 		}

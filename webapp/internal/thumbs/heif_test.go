@@ -59,6 +59,11 @@ func fakeConverter() {
 	if err := jpeg.Encode(f, img, &jpeg.Options{Quality: 95}); err != nil {
 		os.Exit(2)
 	}
+	// 真的 heif-convert 遇到带深度图的照片（iPhone 的人像模式）会在输出旁边多写一个“-depth.jpg”，这里照样留一个
+	if aux, _ := os.Create(os.Args[len(os.Args)-1] + "-depth.jpg"); aux != nil {
+		aux.WriteString("depth map")
+		aux.Close()
+	}
 }
 
 // fakeEnv 是一套用假转换工具的服务，外加“数它被调了几次”的办法。
