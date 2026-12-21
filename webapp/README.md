@@ -1,6 +1,6 @@
 # 家庭网盘 Web 应用（nasweb）
 
-鲁班猫 1N 上家庭网盘的网页应用：手机优先的界面，功能对标主流网盘（浏览、搜索、上传、下载打包、图片视频文本预览），可以添加到手机主屏幕当独立应用用。它和 Samba 文件共享读写同一个目录：板子上是 `/srv/nas/disk`（USB 硬盘的根目录），没接硬盘时是 `/srv/nas/share`。
+鲁班猫 1N 上家庭网盘的网页应用：手机优先的界面，功能对标主流网盘（浏览、搜索、上传、下载打包、图片视频文本预览、新建文件、在线编辑文本），可以添加到手机主屏幕当独立应用用。它和 Samba 文件共享读写同一个目录：板子上是 `/srv/nas/disk`（USB 硬盘的根目录），没接硬盘时是 `/srv/nas/share`。
 
 出于隐私，应用里**没有“最近”和“回收站”**（原因和做法见[这份计划](../doc/plans/records/20261221_lubancat1n_webapp_remove_recent_trash.md)）：网页不设密码，家里人谁打开都能看到这两个页面，而它们会把各个文件夹里的文件名列在一起。所以删除就是直接删除，删掉找不回来，删之前会确认一次。
 
@@ -15,7 +15,7 @@
 | `cmd/nasweb/` | 入口：读配置起服务；子命令 `hash`、`verify` |
 | `internal/config/` | 读并校验配置文件 |
 | `internal/auth/` | 密码核对、会话、登录限速 |
-| `internal/fsx/` | 文件操作：路径安全、列目录、搜索、新建/改名/移动/复制、删除、断点上传、空间 |
+| `internal/fsx/` | 文件操作：路径安全、列目录、搜索、新建/改名/移动/复制、删除、新建文件与保存文本、断点上传、空间 |
 | `internal/thumbs/` | 缩略图（含 EXIF 方向）与磁盘缓存 |
 | `internal/api/` | HTTP 接口 |
 | `internal/server/` | 路由、HTTP 和 HTTPS 监听 |
@@ -84,8 +84,8 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 | 层 | 命令 | 覆盖 |
 |---|---|---|
 | Go | `cd webapp && go vet ./... && go test ./...` | 路径安全、每个文件操作、直接删除（含有程序开着文件时的重试和报错）、系统文件夹不外露、断点上传、密码和会话（含不设密码）、限速、缩略图和 EXIF 方向、接口整流程、HTTP/HTTPS 监听 |
-| 前端 | `cd webapp/frontend && npm run test && npm run typecheck` | 路由、路径编码、上传计划、文件类型判断、格式化、组件和几个页面、浮层与系统返回（`overlayHistory`）、滚动位置（`scrollMemory`） |
-| 端到端（本机，设了密码） | 先 `webapp/build.sh`，再 `cd webapp/e2e && npm test` | 用系统里的 Edge 在手机和桌面两种视口下走一遍登录、浏览、新建、改名、移动、上传（含分片）、多选、删除、预览、下载、各页面和 PWA 资源；系统返回（`page.goBack()`）、滚动位置、图片手势（双击、捏合、拖动、下滑） |
+| 前端 | `cd webapp/frontend && npm run test && npm run typecheck` | 路由、路径编码、上传计划、文件类型判断、格式化、文件名拆分和建议、复制到剪贴板、组件和几个页面、浮层与系统返回（`overlayHistory`）、滚动位置（`scrollMemory`） |
+| 端到端（本机，设了密码） | 先 `webapp/build.sh`，再 `cd webapp/e2e && npm test` | 用系统里的 Edge 在手机和桌面两种视口下走一遍登录、浏览、新建、改名、移动、上传（含分片）、多选、删除、预览、下载、新建文件与在线编辑（保存、冲突、没保存先问）、复制文件名和路径、重命名只选原名、各页面和 PWA 资源；系统返回（`page.goBack()`）、滚动位置、图片手势（双击、捏合、拖动、下滑） |
 | 端到端（本机，不设密码） | `cd webapp/e2e && E2E_NO_PASSWORD=1 npm test` | 同上，另加“打开就是文件页、设置页没有退出登录”；只有设了密码才有意义的几个用例跳过 |
 | 端到端（板子） | `cd webapp/e2e && E2E_BASE_URL=https://192.168.31.98 E2E_PASSWORD=<密码> npm test`（板子上不设密码时写 `E2E_PASSWORD=`） | 同上，打的是板子上的真实部署 |
 
@@ -109,6 +109,7 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 | `GET /api/fs/usage` | — | `{total, used, free}` | 共享目录所在分区的空间 |
 | `GET /api/fs/meta` | `path` | 条目 | 单个条目 |
 | `POST /api/fs/mkdir` | `{path, name}` | 条目 | 新建文件夹，`name` 可以含子路径 |
+| `POST /api/fs/create` | `{path, name}` | 条目 | 新建空文件；同名已经存在回 `409`，不覆盖。`name` 不能带路径分隔符 |
 | `POST /api/fs/rename` | `{path, name}` | `{path, entry}` | 重命名 |
 | `POST /api/fs/move` | `{paths[], dest}` | — | 移动；跨分区时复制后删除 |
 | `POST /api/fs/copy` | `{paths[], dest}` | — | 递归复制，重名自动改名 |
@@ -120,6 +121,7 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 | `GET /api/zip` | `paths[]`（也接受 `paths`） | zip 流 | 打包下载，边压边传 |
 | `GET /api/thumb` | `path`、`size` | JPEG | 缩略图；不是图片返回 `415` |
 | `GET /api/text` | `path` | `{text, truncated}` | 文本预览，前 256KB |
+| `PUT /api/text` | `{path, text, mtime?}` | 条目 | 保存文本：用 `text` 替换文件的全部内容。`mtime` 是开始编辑时文件的修改时间（条目里的 `mtime` 原样带回来）；从那时起文件被别处改过了回 `409`，不带就不核对。先写临时文件再改名替换，中途出错原文件不变；原文件被别的程序打开、替换不了时回 `409` 并说明原因。不是文本文件（开头有空字节）回 `415`；`text` 超过 256KB 或请求体超过 2MB 回 `413` |
 
 条目：`{"name","path","type":"dir"|"file","size","mtime"}`，`mtime` 是 RFC3339 时间。
 
@@ -140,7 +142,8 @@ webapp/dist/nasweb-local.exe -config "$(cygpath -m /tmp/nas/config.json)"
 - **大盘上的搜索**：搜索要遍历目录。盘上文件很多时（实测 4TB 的盘有十万个以上的文件，整棵树走一遍热的时候也要一分钟），遍历不能没有上限：最多 5 秒。没走完就如实告诉前端（`complete: false`），页面上提示只是一部分。
 - **缩略图**：按“路径、修改时间、尺寸”算缓存键存成 JPEG，源文件变了自动失效；读 EXIF 方向把照片转正；同时最多生成 2 张，不拖慢浏览。
 - **前端路由**：hash 路由（`#/files/<路径>`、`#/settings`、`#/install`、`#/login`），路径逐段编码。实现是 `src/router/index.ts` 里一百行出头的代码，没有引入 Vue Router——只需要四个固定页面加一个路径参数。为什么做、怎么定的见[返回键与手势的计划](../doc/plans/records/20261221_lubancat1n_webapp_nav_ux.md)。
-- **浮层和系统返回**（`src/utils/overlayHistory.ts`）：预览、对话框、底部菜单、搜索层、多选状态都算浮层。每打开一层，就往浏览器历史里压一条地址不变的记录；安卓的返回键、返回手势退回的是这条记录，应用收到 `popstate` 后只关掉最上面的一层，页面不动。用界面上的按钮关浮层时把这条记录退回去。跳转页面前先把浮层全部关掉、等记录退干净，否则新页面会压在浮层的记录后面，下次按返回会先落到一条“页面没变”的记录上。刷新以后带着浮层标记的记录会被自动退掉。
+- **浮层和系统返回**（`src/utils/overlayHistory.ts`）：预览、对话框、底部菜单、搜索层、多选状态都算浮层。每打开一层，就往浏览器历史里压一条地址不变的记录；安卓的返回键、返回手势退回的是这条记录，应用收到 `popstate` 后只关掉最上面的一层，页面不动。用界面上的按钮关浮层时把这条记录退回去。跳转页面前先把浮层全部关掉、等记录退干净，否则新页面会压在浮层的记录后面，下次按返回会先落到一条“页面没变”的记录上。刷新以后带着浮层标记的记录会被自动退掉。关闭函数还可以返回 `KEEP_OPEN` 表示“这一层先不关”（编辑器里还有没保存的修改时用）：它被放回原来的位置并补压一条记录，系统返回先轮到它弹出的确认框。自己触发的几次后退还有没到货时不对账，否则会多退一层。
+- **在线编辑文本**（`src/components/PreviewHost.vue`、`internal/fsx/edit.go`）：只对能完整显示的文本开放（不超过 256KB）。保存带着“开始编辑时文件的修改时间”，后端发现文件在这期间被别处改过了就回 `409`，界面在编辑框上方给出“重新加载”“仍然保存”两个选择（不弹框：点框外面就等于“仍然保存”，太容易误盖）。后端先写同目录下的临时文件再改名替换，中途出错原文件不变。还有没保存的修改时，取消、关闭、系统返回都会先问一句。为什么做、怎么定的见[新建文件与在线编辑文本的计划](../doc/plans/records/20261221_lubancat1n_webapp_file_ops.md)。
 - **滚动位置**（`src/utils/scrollMemory.ts`）：每个文件夹离开时的位置记在内存里（最多 200 个），返回或前进时回到离开的位置，新进入的文件夹从顶部开始。浏览器自带的滚动恢复关掉了（`history.scrollRestoration = 'manual'`）：它在回退时试图恢复，但那时列表还没加载出来，恢复不了，反而把位置弄乱——这就是以前“返回后位置变了”的原因。
 - **图片查看的手势**（`src/components/ImageViewer.vue`）：手指、鼠标、触控笔统一走指针事件。双击放大到 2 倍、以点的地方为中心；双指捏合以两指中点为中心；放大后单指拖动有边界（图片边缘最多越过屏幕 40 像素）；单击切换顶栏和文件名；没放大时左右滑翻页、下滑关闭。单击要等 280 毫秒看有没有第二下，所以比双击慢半拍。太靠边的地方双击时，“不把图片拖出屏幕”优先于“对准手指”。
 - **Service Worker**：手写的，约一百行。打开页面先走网络、断了用缓存的外壳；带哈希文件名的脚本和样式直接用缓存；接口永远走网络。缓存名带构建版本（`scripts/version-sw.mjs` 在构建最后写入），前端更新后新版本激活时清掉旧缓存。
