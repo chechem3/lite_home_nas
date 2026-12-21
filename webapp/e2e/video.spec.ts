@@ -213,13 +213,16 @@ test.describe('视频播放器', () => {
   test('V9 记住看到哪里：关掉再打开，从上次的位置继续；能从头开始', async ({ page, api, workFolder }) => {
     await openVideos(page, api, workFolder, ['clip.webm'])
     await expect.poll(async () => (await state(page)).paused).toBe(false)
-    // 两倍速放到第 5 秒以后（开头不足 5 秒的不算续播）
-    await page.evaluate(() => {
-      const v = document.querySelector('[data-testid="vp-video"]') as HTMLVideoElement
-      v.playbackRate = 2
-    })
-    await expect.poll(async () => (await state(page)).t, { timeout: 15_000 }).toBeGreaterThan(5.5)
-    const left = (await state(page)).t
+    // 先暂停，把进度条点到一半多一点。只有“开头超过 5 秒、离结尾超过 5 秒”的位置才会被记住，
+    // 测试视频只有 12 秒，所以要落在 5–7 秒之间；用点进度条而不是等它播过去，结果才是确定的
+    await page.getByTestId('vp-play').click()
+    await expect.poll(async () => (await state(page)).paused).toBe(true)
+    const seek = await box(page, 'vp-seek')
+    await page.mouse.click(seek.x + seek.w * 0.55, seek.y + seek.h / 2)
+    const st = await state(page)
+    expect(st.t).toBeGreaterThan(5)
+    expect(st.t).toBeLessThan(st.dur - 5)
+    const left = st.t
     await page.getByTestId('preview-close').click()
     await expect(page.getByTestId('video-player')).toHaveCount(0)
 
