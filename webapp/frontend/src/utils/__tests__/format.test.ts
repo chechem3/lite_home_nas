@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatPercent, formatSize, formatSpeed } from '../format'
+import { formatClock, formatDate, formatPercent, formatSize, formatSpeed } from '../format'
 
 describe('formatSize', () => {
   it('字节与边界', () => {
@@ -51,5 +51,21 @@ describe('formatSpeed / formatPercent', () => {
     expect(formatPercent(1)).toBe('100%')
     expect(formatPercent(2)).toBe('100%')
     expect(formatPercent(NaN)).toBe('0%')
+  })
+})
+
+describe('formatClock', () => {
+  it('秒数写成 m:ss，满一小时写成 h:mm:ss', () => {
+    expect(formatClock(0)).toBe('0:00')
+    expect(formatClock(65.9)).toBe('1:05')
+    expect(formatClock(599)).toBe('9:59')
+    expect(formatClock(600)).toBe('10:00')
+    expect(formatClock(3909)).toBe('1:05:09')
+  })
+
+  it('读不出来时长（无穷大、负数）时是 0:00', () => {
+    expect(formatClock(Infinity)).toBe('0:00')
+    expect(formatClock(NaN)).toBe('0:00')
+    expect(formatClock(-3)).toBe('0:00')
   })
 })

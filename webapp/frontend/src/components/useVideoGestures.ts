@@ -71,6 +71,8 @@ export function useVideoGestures(stage: Ref<HTMLElement | null>, opts: GestureOp
 
   function onPointerDown(e: PointerEvent): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    // 画面上的按钮（大的播放按钮）照常点，不算手势
+    if (e.target instanceof Element && e.target.closest('button, a, input')) return
     downCount++
     if (downCount > 1) {
       // 第二根手指：这一下全部作废，等手指都抬起来再说

@@ -123,6 +123,11 @@ export function openPreview(entry: Entry, siblings: Entry[] = [], edit = false):
   preview.value = edit ? { entry, siblings, edit: true } : { entry, siblings }
 }
 
+/** 预览开着时换成另一个条目（视频播放器的“下一个”）：对象是新的，siblings 不变 */
+export function setPreviewEntry(entry: Entry): void {
+  if (preview.value) preview.value = { ...preview.value, entry, edit: false }
+}
+
 export function closePreview(): void {
   preview.value = null
 }

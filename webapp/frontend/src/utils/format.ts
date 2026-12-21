@@ -40,3 +40,13 @@ export function formatPercent(ratio: number): string {
   if (!Number.isFinite(ratio) || ratio <= 0) return '0%'
   return Math.min(100, Math.round(ratio * 100)) + '%'
 }
+
+/** 秒数 → '1:05'；满一小时 → '1:05:09'（视频播放器的进度用）。负数、读不出来的都算 0:00 */
+export function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
+  const total = Math.floor(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`
+}

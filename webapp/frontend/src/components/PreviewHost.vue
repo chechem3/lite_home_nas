@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ApiError, errMsg } from '../api/http'
 import { fsMeta, fsSaveText, fsText } from '../api/fs'
 import { rawUrl } from '../api/urls'
-import { closePreview, confirmDialog, markListDirty, preview } from '../stores/ui'
+import { closePreview, confirmDialog, markListDirty, preview, setPreviewEntry } from '../stores/ui'
 import { KEEP_OPEN, useOverlay } from '../utils/overlayHistory'
 import { detectEol, fromLf, toLf } from '../utils/text'
 import type { Eol } from '../utils/text'
@@ -14,6 +14,7 @@ import { toast } from '../stores/toast'
 import FileIcon from './FileIcon.vue'
 import Icon from './Icon.vue'
 import ImageViewer from './ImageViewer.vue'
+import VideoPlayer from './VideoPlayer.vue'
 import type { FileKind } from '../utils/filetype'
 
 const entry = computed(() => preview.value?.entry ?? null)
@@ -43,7 +44,7 @@ const eol = ref<Eol>('\n')
 /** 网页里能编辑的文本上限，和后端一致（字节） */
 const TEXT_LIMIT = 256 * 1024
 
-// 音视频加载失败（不支持的编码等）
+// 音频加载失败（不支持的编码等）。视频交给 VideoPlayer，它自己处理
 const mediaFailed = ref(false)
 
 // 预览是一种浮层：开着时按系统返回只退出预览，留在原来的文件夹（锁住页面滚动也由它统一管）。
@@ -186,6 +187,9 @@ const unsupportedText = computed(() => {
         <!-- 图片走全屏查看器 -->
         <ImageViewer v-if="isImage" :images="images" :start-index="startIndex" @close="closePreview" />
 
+        <!-- 视频：自己的播放器（控制条、手势、倍速、续播……） -->
+        <VideoPlayer v-else-if="kind === 'video'" :entry="entry" :siblings="preview?.siblings ?? []" @switch="setPreviewEntry" @close="requestClose" />
+
         <div v-else class="preview-panel">
           <header class="preview-head">
             <button class="icon-btn on-dark" aria-label="关闭" data-testid="preview-close" @click="requestClose"><Icon name="close" :size="22" /></button>
@@ -194,20 +198,8 @@ const unsupportedText = computed(() => {
           </header>
 
           <div class="preview-body">
-            <!-- 视频 -->
-            <video
-              v-if="kind === 'video' && !mediaFailed"
-              :key="entry.path"
-              class="preview-video"
-              :src="rawSrc"
-              controls
-              playsinline
-              preload="metadata"
-              data-testid="preview-video"
-              @error="mediaFailed = true"
-            />
             <!-- 音频 -->
-            <div v-else-if="kind === 'audio' && !mediaFailed" class="preview-audio-card">
+            <div v-if="kind === 'audio' && !mediaFailed" class="preview-audio-card">
               <FileIcon kind="audio" :size="64" />
               <audio class="preview-audio" :src="rawSrc" controls preload="metadata" @error="mediaFailed = true" />
             </div>
@@ -293,13 +285,6 @@ const unsupportedText = computed(() => {
   align-items: center;
   justify-content: center;
   padding-bottom: env(safe-area-inset-bottom);
-}
-
-.preview-video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: #000;
 }
 
 .preview-audio-card {

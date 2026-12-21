@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { expect, test as base } from '@playwright/test'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { encodePath } from '../frontend/src/utils/path'
@@ -12,6 +15,75 @@ export function makeStamp(): string {
 
 export function sha256(buf: Buffer): string {
   return createHash('sha256').update(buf).digest('hex')
+}
+
+/** 测试用的小视频文件的版本；换录法时改它，旧的缓存就不再用 */
+const CLIP_VERSION = 'v1'
+
+let clipCache: Buffer | null = null
+
+/**
+ * 测试用的小视频（12 秒，320×180，画面上有一个动的方块和秒数）：让浏览器现场录。
+ * 仓库里不放二进制文件，也不依赖电脑上装没装别的工具。录一次就存到系统的临时目录里，以后的用例和以后的运行直接用。
+ * 这种文件头部没写时长，播放器要自己把它算出来（见 VideoPlayer.vue 的 onLoadedMetadata）——正好和有些安卓手机、微信录的视频一样。
+ */
+export async function makeClip(page: Page, seconds = 12): Promise<Buffer> {
+  if (clipCache) return clipCache
+  const file = path.join(os.tmpdir(), `nasweb-e2e-clip-${CLIP_VERSION}-${seconds}s.webm`)
+  try {
+    const cached = fs.readFileSync(file)
+    if (cached.length > 10_000) {
+      clipCache = cached
+      return clipCache
+    }
+  } catch {
+    /* 还没录过 */
+  }
+  if (page.url() === 'about:blank') await page.goto('/')
+  const b64 = await page.evaluate(async (sec) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 180
+    const ctx = canvas.getContext('2d')!
+    const stream = canvas.captureStream(15)
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 400_000 })
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data)
+    }
+    const stopped = new Promise<void>((res) => (rec.onstop = () => res()))
+    const t0 = performance.now()
+    let frame = 0
+    rec.start(250)
+    await new Promise<void>((done) => {
+      const tick = (): void => {
+        const t = (performance.now() - t0) / 1000
+        ctx.fillStyle = '#123'
+        ctx.fillRect(0, 0, 320, 180)
+        ctx.fillStyle = '#fc0'
+        ctx.fillRect(((t * 40) % 280) + 10, 70, 30, 30)
+        ctx.fillStyle = '#fff'
+        ctx.font = '16px sans-serif'
+        ctx.fillText('t=' + t.toFixed(2) + ' f=' + frame++, 10, 24)
+        if (performance.now() - t0 < sec * 1000) requestAnimationFrame(tick)
+        else done()
+      }
+      tick()
+    })
+    rec.stop()
+    await stopped
+    const buf = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer())
+    let s = ''
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+    return btoa(s)
+  }, seconds)
+  clipCache = Buffer.from(b64, 'base64')
+  try {
+    fs.writeFileSync(file, clipCache)
+  } catch {
+    /* 存不下来也不碍事，下次再录 */
+  }
+  return clipCache
 }
 
 export interface Entry {

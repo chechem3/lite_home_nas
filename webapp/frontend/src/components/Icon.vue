@@ -31,6 +31,18 @@ export type IconName =
   | 'minimize'
   | 'link'
   | 'file'
+  | 'play'
+  | 'pause'
+  | 'rewind'
+  | 'forward'
+  | 'skip-prev'
+  | 'skip-next'
+  | 'fullscreen'
+  | 'fullscreen-exit'
+  | 'subtitles'
+  | 'playlist'
+  | 'pip'
+  | 'replay'
 
 const PATHS: Record<IconName, string> = {
   folder:
@@ -70,10 +82,23 @@ const PATHS: Record<IconName, string> = {
   minimize: 'M6 12h12',
   link: 'M10 14a4 4 0 0 1 0-5.6l2.5-2.5a4 4 0 0 1 5.6 5.6l-1.2 1.2M14 10a4 4 0 0 1 0 5.6l-2.5 2.5a4 4 0 0 1-5.6-5.6l1.2-1.2',
   file: 'M6.5 3.5h7l4.5 4.5v12a1 1 0 0 1-1 1h-10.5a1 1 0 0 1-1-1v-15.5a1 1 0 0 1 1-1zM13.5 3.5v4.5h4.5',
+  play: 'M8 5.2v13.6L19 12z',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  rewind: 'M11 5.5a6.8 6.8 0 1 1-6.4 4.4M4.5 4.5v5.2h5.2',
+  forward: 'M13 5.5a6.8 6.8 0 1 0 6.4 4.4M19.5 4.5v5.2h-5.2',
+  'skip-prev': 'M6 5.5v13M18 6l-9 6 9 6z',
+  'skip-next': 'M18 5.5v13M6 6l9 6-9 6z',
+  fullscreen: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  'fullscreen-exit': 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+  subtitles:
+    'M4 5.5h16A1.5 1.5 0 0 1 21.5 7v10a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 17V7A1.5 1.5 0 0 1 4 5.5zM6 14.5h5M13.5 14.5h4.5M6 11.5h3.5',
+  playlist: 'M4 6.5h13M4 12h13M4 17.5h7M16.5 11.5l5 3-5 3z',
+  pip: 'M3.5 5.5h17v13h-17zM12.5 12.5h6v4h-6z',
+  replay: 'M5.5 4.5v5.2h5.2M5.9 9.7A6.8 6.8 0 1 1 5.5 12.5',
 }
 
 /** 使用填充而非描边的图标 */
-const FILLED: ReadonlySet<IconName> = new Set<IconName>(['dots'])
+const FILLED: ReadonlySet<IconName> = new Set<IconName>(['dots', 'play'])
 </script>
 
 <script setup lang="ts">
