@@ -12,3 +12,4 @@
 | [lubancat1n_webapp_remove_recent_trash](records/20261221_lubancat1n_webapp_remove_recent_trash.md) | 鲁班猫家庭网盘 Web 应用：去掉“最近”和“回收站” | Done | 无 |
 | [lubancat1n_webapp_video_player](records/20261221_lubancat1n_webapp_video_player.md) | 鲁班猫家庭网盘 Web 应用：视频播放器（快进、倍速） | Done | 无 |
 | [lubancat1n_webapp_media_formats](records/20261221_lubancat1n_webapp_media_formats.md) | 鲁班猫家庭网盘 Web 应用：更多媒体格式的预览（MOV、HEIC 等） | Done | 无 |
+| [lubancat1n_webapp_mov_sound](records/20261221_lubancat1n_webapp_mov_sound.md) | 鲁班猫家庭网盘 Web 应用：iPhone 拍的 MOV 在手机上没有声音 | Draft | 本人在手机上试 5.mov，再用 gsw-approve |
