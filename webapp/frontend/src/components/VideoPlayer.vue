@@ -2,8 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Entry } from '../types'
 import { rawUrl } from '../api/urls'
+import { fsVideoInfo } from '../api/fs'
 import { classify } from '../utils/filetype'
-import { formatClock, formatSize } from '../utils/format'
+import { codecFailure, formatClock, formatSize } from '../utils/format'
 import { parentOf } from '../utils/path'
 import { triggerDownload } from '../utils/download'
 import { useOverlay } from '../utils/overlayHistory'
@@ -378,15 +379,36 @@ function onVideoError(): void {
   const err = videoEl.value?.error
   if (!err) return
   if (err.code === MediaError.MEDIA_ERR_ABORTED) return // 换视频时上一个没加载完被自己打断，不是故障
-  failed.value =
-    err.code === MediaError.MEDIA_ERR_NETWORK
-      ? '网络出错，这个视频没加载下来。'
-      : '这个视频的格式或编码，这台设备的浏览器放不了。'
+  if (err.code === MediaError.MEDIA_ERR_NETWORK) {
+    failed.value = '网络出错，这个视频没加载下来。'
+  } else {
+    failed.value = '这个视频的格式或编码，这台设备的浏览器放不了。'
+    explainFailure()
+  }
   isPlaying.value = false
   loading.value = false
   hud.value = null
   chrome.value = true
   clearHide()
+}
+
+/**
+ * 放不了多半是编码的事（iPhone 拍的视频是 H.265，很多安卓手机和电脑放不了）。
+ * 问一下后端这个视频是什么编码（它只读文件头，很快），认出来的话把话说清楚、告诉人哪些设备能放。
+ * 回答回来以前换了视频、或者这个视频又放起来了，就不动提示了。
+ */
+let failureSeq = 0
+async function explainFailure(): Promise<void> {
+  const path = props.entry.path
+  const seq = ++failureSeq
+  try {
+    const info = await fsVideoInfo(path)
+    const text = codecFailure(info.name)
+    if (seq !== failureSeq || path !== props.entry.path || !failed.value || !text) return
+    failed.value = text
+  } catch {
+    /* 问不到就保持原来的提示 */
+  }
 }
 
 function readBuffered(): void {

@@ -37,11 +37,53 @@ const SWIPE_DOWN = 80 // 没放大时下滑超过这么多像素就关闭
 
 const cur = computed(() => props.images[idx.value] ?? null)
 
+/** 这一张的缩略图（点开看的大图）的地址。它是 fetch 下来以后生成的本地地址，不是接口的地址 */
+const thumbSrc = ref('')
+/** 接口说这张图看不了的原因（比如板子上没装 HEIC 的转换工具）；空串表示接口没说 */
+const reason = ref('')
+let thumbObjectUrl = ''
+let loadSeq = 0 // 翻页以后，上一张的请求回来了也不能再改界面
+
 const src = computed(() => {
   const c = cur.value
   if (!c || mode.value === 'fail') return ''
-  return mode.value === 'thumb' ? thumbUrl(c.path, 1024) : rawUrl(c.path)
+  return mode.value === 'thumb' ? thumbSrc.value : rawUrl(c.path)
 })
+
+/** 看不了时给人看的话：接口说了原因就说原因，没说就是笼统的那句 */
+const failText = computed(() => reason.value || '此设备不支持预览该格式')
+
+function revokeThumb(): void {
+  if (thumbObjectUrl) URL.revokeObjectURL(thumbObjectUrl)
+  thumbObjectUrl = ''
+}
+
+/**
+ * 取一张图的缩略图。不直接把接口的地址交给 <img>，而是自己 fetch：<img> 拿不到出错时接口说的话，
+ * 而 HEIC 这类图片看不了时接口会写明原因（503），要读出来给人看。
+ */
+async function loadThumb(path: string): Promise<void> {
+  const seq = ++loadSeq
+  try {
+    const res = await fetch(thumbUrl(path, 1024), { credentials: 'same-origin' })
+    if (!res.ok) {
+      // 503 是后端特意的说明，别的出错码不给人看
+      if (res.status === 503) {
+        const data = (await res.json().catch(() => null)) as { message?: unknown } | null
+        if (seq === loadSeq) reason.value = typeof data?.message === 'string' ? data.message : ''
+      }
+      if (seq === loadSeq && mode.value === 'thumb') mode.value = 'raw' // Safari 自己认 HEIC：原文件说不定能直接显示
+      return
+    }
+    const blob = await res.blob()
+    if (seq !== loadSeq) return // 人已经翻到别的图了
+    revokeThumb()
+    thumbObjectUrl = URL.createObjectURL(blob)
+    thumbSrc.value = thumbObjectUrl
+  } catch {
+    if (seq === loadSeq && mode.value === 'thumb') mode.value = 'raw'
+  }
+}
 
 function clampIndex(i: number): number {
   return Math.max(0, Math.min(i, props.images.length - 1))
@@ -80,21 +122,28 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
   if (tapTimer !== null) clearTimeout(tapTimer)
+  revokeThumb()
 })
 
-watch(idx, () => {
-  mode.value = 'thumb'
-  loaded.value = false
-  resetZoom()
-  // 预加载相邻图片
-  for (const d of [-1, 1]) {
-    const n = props.images[clampIndex(idx.value + d)]
-    if (n) {
-      const img = new Image()
-      img.src = thumbUrl(n.path, 1024)
+watch(
+  () => cur.value?.path,
+  (path) => {
+    mode.value = 'thumb'
+    loaded.value = false
+    reason.value = ''
+    resetZoom()
+    if (path) void loadThumb(path)
+    // 预加载相邻图片
+    for (const d of [-1, 1]) {
+      const n = props.images[clampIndex(idx.value + d)]
+      if (n) {
+        const img = new Image()
+        img.src = thumbUrl(n.path, 1024)
+      }
     }
-  }
-})
+  },
+  { immediate: true }
+)
 
 function onImgLoad(): void {
   loaded.value = true
@@ -362,7 +411,7 @@ function downloadCur(): void {
 
     <div ref="stageEl" class="imgview-stage" @wheel.prevent="onWheel">
       <img
-        v-if="cur && mode !== 'fail'"
+        v-if="cur && mode !== 'fail' && src"
         ref="imgEl"
         :key="cur.path"
         class="imgview-img"
@@ -374,9 +423,9 @@ function downloadCur(): void {
         @error="onError"
         @load="onImgLoad"
       />
-      <div v-else class="imgview-fail">
-        <p>此设备不支持预览该格式</p>
-        <button class="btn btn-primary" @click="downloadCur">下载文件</button>
+      <div v-else-if="mode === 'fail'" class="imgview-fail" data-testid="viewer-fail">
+        <p>{{ failText }}</p>
+        <button class="btn btn-primary" data-testid="viewer-fail-download" @click="downloadCur">下载文件</button>
       </div>
 
       <button v-if="idx > 0 && scale === 1" class="imgview-nav prev" aria-label="上一张" @click="go(-1)">

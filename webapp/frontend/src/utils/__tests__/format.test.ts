@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatClock, formatDate, formatPercent, formatSize, formatSpeed } from '../format'
+import { codecFailure, formatClock, formatDate, formatPercent, formatSize, formatSpeed } from '../format'
 
 describe('formatSize', () => {
   it('字节与边界', () => {
@@ -67,5 +67,16 @@ describe('formatClock', () => {
     expect(formatClock(Infinity)).toBe('0:00')
     expect(formatClock(NaN)).toBe('0:00')
     expect(formatClock(-3)).toBe('0:00')
+  })
+})
+
+describe('codecFailure', () => {
+  it('认出的编码说清楚是哪种、哪些设备能放', () => {
+    expect(codecFailure('H.265')).toBe('这个视频是 H.265 编码，这台设备的浏览器放不了。iPhone 和较新的安卓手机可以直接放。')
+    expect(codecFailure('H.264')).toContain('H.264')
+  })
+  it('没配说明的、认不出的：交回空串，界面用笼统的提示', () => {
+    expect(codecFailure('s263')).toBe('')
+    expect(codecFailure('')).toBe('')
   })
 })

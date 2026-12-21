@@ -74,3 +74,16 @@ export function fsDelete(paths: string[]): Promise<void> {
 export function fsText(path: string): Promise<{ text: string; truncated: boolean }> {
   return request<{ text: string; truncated: boolean }>('/api/text?path=' + encodePath(path))
 }
+
+/** 视频用的编码。不是 MP4 / MOV 这类文件的，两项都是空串 */
+export interface VideoInfo {
+  /** 文件头里的四字符标记（avc1、hvc1……） */
+  codec: string
+  /** 给人看的名字（H.264、H.265……） */
+  name: string
+}
+
+/** 视频用的编码。后端只读文件开头的一小段，不解码 */
+export function fsVideoInfo(path: string): Promise<VideoInfo> {
+  return request<VideoInfo>('/api/fs/videoinfo?path=' + encodePath(path))
+}
