@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 板端：安装并配置 Web 应用 nasweb。可重复执行：已是目标状态时不做改动，最后报告“无需改动”。
 #
-# 做的事：校验并安装程序、建运行账号、签 CA 和服务器证书、写配置、注册并启动服务、自检。
+# 做的事：校验并安装程序、建运行账号、签 CA 和服务器证书、写配置、注册并启动服务、
+#         装 HEIC 的转换工具（看 iPhone 拍的照片要用）、自检。
 #
 # 用法：
 #   一般由电脑端的 board/apply.sh webapp 调用：程序文件路径由参数给出，
@@ -210,7 +211,24 @@ elif [ "$restart" = 1 ]; then
   systemctl restart "$app"
 fi
 
-# ---- 6. 自检 ----
+# ---- 6. HEIC 的转换工具 ----
+# iPhone 拍的照片是 HEIC 格式，浏览器不认：网页应用靠 heif-convert（Ubuntu 软件源里的 libheif-examples）
+# 把它转成 JPEG 再给网页。程序每次用到时才去找这个工具，所以装上就行，不用重启服务。
+# 装不上（比如板子当时没联网）只提醒，不让整个部署失败：这时 HEIC 的照片显示不了，别的照常。
+heif_warning=
+if dpkg-query -W -f='${Status}' libheif-examples 2>/dev/null | grep -qx 'install ok installed'; then
+  :
+else
+  echo '==> 安装 HEIC 的转换工具（libheif-examples）'
+  changed=1
+  # 软件源的清单可能太旧（或者还从来没有过），装不上就先刷新一次再试
+  if ! { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libheif-examples \
+         || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libheif-examples; }; } >/dev/null 2>&1; then
+    heif_warning='HEIC 的转换工具（libheif-examples）没有装上：iPhone 拍的 HEIC 照片暂时显示不了，别的照常。板子连上网以后重新部署一次会装上。'
+  fi
+fi
+
+# ---- 7. 自检 ----
 https_port=${https_addr##*:}
 http_port=${http_addr##*:}
 body=
@@ -235,3 +253,8 @@ else
 fi
 echo "根目录：$share_dir；登录：$([ -n "$WEB_PASSWORD" ] && echo '需要密码' || echo '不设密码')"
 echo "服务器证书里的名字和地址：$want_san"
+if command -v heif-convert >/dev/null; then
+  echo 'HEIC 照片：能看（转换工具 heif-convert 已装）。'
+else
+  echo "注意：${heif_warning:-HEIC 的转换工具 heif-convert 不在，iPhone 拍的 HEIC 照片显示不了，别的照常。}"
+fi
