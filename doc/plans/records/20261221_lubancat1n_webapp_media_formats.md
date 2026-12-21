@@ -1,14 +1,14 @@
 ---
 title: 鲁班猫家庭网盘 Web 应用：更多媒体格式的预览（MOV、HEIC 等）
 summary: iPhone 拍的照片（HEIC）在列表里有缩略图、点开能看大图：板子上把它转成 JPEG 再给网页，结果缓存起来；放不了的视频说清楚是什么编码（H.265 还是 H.264）；缩略图缓存设上限，不撑满板子的系统盘
-status: Locked         # Idea / Draft / Locked / Done
+status: Done            # Idea / Draft / Locked / Done
 class: M               # S / M / L（成稿时填）
 type:                   # research（研究类，走 gsw-research）或留空（实现类）
 language: zh
 packages: [webapp, board]
 requirements: []
 tracker: pending
-mr:                   # gsw-ship 开完 MR/PR 后填链接
+mr: 无（电脑上没有 gh，开不了 PR；本地快进合并后推送，见 Result）
 ---
 
 ## Why
@@ -188,3 +188,7 @@ board/README.md                      验收表 M 系列
 6. 更新 `webapp/README.md`、`board/README.md`、根目录 `README.md`；实现报告。
 
 ## Result
+
+2026-12-21：实现完成，本地快进合并到 `master`（提交 `57c44b6`，功能分支已删）。电脑上没有 `gh`，开不了 PR，和前几轮一样本地合并后推送。板上运行的版本是 `61707bc.202612210953`。验收检查 M1–M11、T1–T4 全部通过：本机端到端设了密码 157 通过 9 跳过、不设密码 153 通过 13 跳过（共 166 个用例）；打到板子上 155 通过 11 跳过。拿本人指定的那个文件夹（只读）验收：215 张 HEIC 第一遍约 8 分钟全部出图、第二遍最慢 0.22 秒，逐张核对方向 215 张全对，硬盘上零改动；29 个视频认出 28 个 H.265、1 个 H.264。
+
+计划之外：照片的方向由程序自己转正——板子上那个版本的 `heif-convert` 对由小块拼成的图（iPhone 的照片都是）不转，做的时候才发现，215 张里有 96 张要转 90°、10 张要左右翻；HEIC 按文件头认、不看扩展名；转换出来的完整 JPEG 不缓存。真机验收抓到一个电脑上测不出的问题：转换工具会给带深度图的照片（人像模式）多写一个文件，缓存目录里留了 82 个垃圾文件，已修。真手机上（安卓 Chrome 看 HEIC、iPhone 的 Safari 走原文件那条路、放不了的视频的提示）还没有亲手试。H.265 的视频不转码。实现报告：`doc/plans/records/20261221_lubancat1n_webapp_media_formats_plan/implementation.md`。
