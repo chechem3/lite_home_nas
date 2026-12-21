@@ -100,7 +100,8 @@ async function openViewer(page: Page, api: { upload: (dir: string, name: string,
   await openFolder(page, workFolder)
   await page.getByTestId('entry-item').filter({ hasText: names[0] }).click()
   await expect(page.getByTestId('image-viewer')).toBeVisible()
-  await expect(page.locator('.imgview-img')).toBeVisible()
+  // 板子上第一次生成这张图的缩略图、再加上硬盘唤醒，偶尔要十几秒；这里测的是手势，不是缩略图多快
+  await expect(page.locator('.imgview-img')).toBeVisible({ timeout: 30_000 })
   // 等缩略图加载完：尺寸才是最终的
   await expect.poll(() => page.evaluate(() => (document.querySelector('.imgview-img') as HTMLImageElement)?.naturalWidth ?? 0)).toBeGreaterThan(0)
 }
