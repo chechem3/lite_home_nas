@@ -39,7 +39,7 @@ func fakeConverter() {
 		}
 	}
 	switch {
-	case err != nil, os.Getenv("FAKE_HEIF_FAIL") != "", !bytes.Contains(data, []byte("fake heic")):
+	case err != nil, os.Getenv("FAKE_HEIF_FAIL") != "", !bytes.Contains(data, []byte("fake heic")) && !bytes.Contains(data, []byte("ftyp")):
 		os.Stderr.WriteString("Invalid input: file contains no image\n")
 		os.Exit(1)
 	case os.Getenv("FAKE_HEIF_HANG") != "":
@@ -279,5 +279,85 @@ func TestNotHeifIsNotConverted(t *testing.T) {
 		if _, err := f.svc.Ensure(f.photo(t, t.TempDir(), name, fakeHeic), f.mtim, 256); err != nil {
 			t.Errorf("%s 应能转：%v", name, err)
 		}
+	}
+}
+
+// readFixture 读端到端测试也用的那几个 HEIC 小图（板子上用 heif-enc 做的 96×64：左上角一块红、右下角一块绿）。
+// tiny.heic 是原样的；另外两个在文件头里挂了 irot（逆时针转 270°）、imir（左右翻）。
+func readFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "e2e", "fixtures", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestHeifTransforms(t *testing.T) {
+	for name, want := range map[string]heifOrient{
+		"tiny.heic":        {0, -1},
+		"tiny-rot.heic":    {270, -1},
+		"tiny-mirror.heic": {0, 0},
+	} {
+		data := readFixture(t, name)
+		if got := heifTransforms(data); got != want {
+			t.Errorf("%s：应为 %+v，实际 %+v", name, want, got)
+		}
+		stripped := stripHeifTransforms(data)
+		if len(stripped) != len(data) {
+			t.Errorf("%s：去掉旋转信息不应改变长度：%d → %d", name, len(data), len(stripped))
+		}
+		if got := heifTransforms(stripped); !got.none() {
+			t.Errorf("%s：去掉以后不该还有旋转信息，实际 %+v", name, got)
+		}
+		if name == "tiny.heic" && !bytes.Equal(stripped, data) {
+			t.Errorf("%s：本来就没有旋转信息，应一个字节都不动", name)
+		}
+		// 原来的那份没被改动
+		if again := heifTransforms(data); again != want {
+			t.Errorf("%s：去掉旋转信息时改到了原来的数据", name)
+		}
+	}
+	// 不是 HEIF 的、太短的：读不出来就是“不用转”，不慌
+	for _, junk := range [][]byte{nil, []byte("too short"), fakeHeic[:13], []byte("\x00\x00\x00\x10meta\x00\x00\x00\x00\x00\x00\x00\x00")} {
+		if !heifTransforms(junk).none() {
+			t.Errorf("%q 不该读出旋转信息", junk)
+		}
+	}
+}
+
+// 转换工具交出来的图是躺着的（去掉旋转信息以后它不会去转）：这边按文件头里写的把它转正、翻过来。
+// 原文件自始至终不动。
+func TestConvertedHeicIsUpright(t *testing.T) {
+	f := newFake(t, nil)
+	for name, want := range map[string]struct {
+		w, h    int // 缩略图的尺寸
+		redX    int // 红块（原来在左上角）的中心
+		redY    int
+		notRedX int // 这一行上这个点不该是红的
+	}{
+		"tiny.heic":        {64, 48, 3, 3, 61}, // 不转不翻：还在左上角
+		"tiny-rot.heic":    {48, 64, 45, 3, 3}, // 逆时针 270°（就是顺时针 90°）：左上角转到右上角
+		"tiny-mirror.heic": {64, 48, 61, 3, 3}, // 左右翻：左上角翻到右上角
+	} {
+		p := f.photo(t, t.TempDir(), name, readFixture(t, name))
+		thumb, err := f.svc.Ensure(p, f.mtim, 256)
+		if err != nil {
+			t.Fatalf("%s：%v", name, err)
+		}
+		img := decodeJPEG(t, thumb)
+		if img.Bounds().Dx() != want.w || img.Bounds().Dy() != want.h {
+			t.Errorf("%s：缩略图应为 %d×%d，实际 %d×%d", name, want.w, want.h, img.Bounds().Dx(), img.Bounds().Dy())
+			continue
+		}
+		if !near(img.At(want.redX, want.redY), red) || near(img.At(want.notRedX, 3), red) {
+			t.Errorf("%s：红块应在 (%d,%d) 附近，(%d,3) 不该是红的", name, want.redX, want.redY, want.notRedX)
+		}
+		if cur, _ := os.ReadFile(p); !bytes.Equal(cur, readFixture(t, name)) {
+			t.Errorf("%s：原文件被改动了", name)
+		}
+	}
+	if got := cacheFiles(t, f.svc.dir); len(got) != 6 {
+		t.Errorf("缓存里应有 3 张照片各 2 种尺寸，共 6 个文件，临时文件都删掉：%v", got)
 	}
 }

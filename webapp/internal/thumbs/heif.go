@@ -45,9 +45,10 @@ func isHeif(data []byte) bool {
 // 会各拿一把新锁，同一张照片就转两遍。
 const convStripes = 16
 
-// convert 把浏览器不认的照片交给转换工具，一次把列表用的小图（256）、点开看的大图（1024）和这次要的尺寸
-// 都做出来、都存进缓存（转一次要一两秒，几种尺寸共用这一次）。
-func (s *Service) convert(abs string, mtime time.Time, size int) error {
+// convert 把浏览器不认的照片（内容在 data 里）交给转换工具，一次把列表用的小图（256）、点开看的大图（1024）
+// 和这次要的尺寸都做出来、都存进缓存（转一次要一两秒，几种尺寸共用这一次）。
+// 照片该转、该翻的由这边按文件头里写的来做（见 heif_orient.go），所以给转换工具的是去掉了这些信息的副本。
+func (s *Service) convert(abs string, mtime time.Time, size int, data []byte) error {
 	// 不带尺寸的键：同一张照片的几种尺寸共用同一把锁
 	sum := 0
 	for _, c := range []byte(cacheKey(abs, mtime, 0)) {
@@ -66,36 +67,57 @@ func (s *Service) convert(abs string, mtime time.Time, size int) error {
 	if len(pending) == 0 {
 		return nil // 等锁的时候别人已经转好了
 	}
-	data, err := s.runConverter(abs)
+	orient := heifTransforms(data)
+	var patched []byte
+	if !orient.none() {
+		patched = stripHeifTransforms(data)
+	}
+	out, err := s.runConverter(abs, patched)
 	if err != nil {
 		return err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(out))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		return ErrUnsupported
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := image.Decode(bytes.NewReader(out))
 	if err != nil {
 		return ErrUnsupported
 	}
 	rgba := image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
 	draw.Draw(rgba, rgba.Rect, src, src.Bounds().Min, draw.Src)
 	for sz, k := range pending {
-		if err := s.writeJPEG(resizeToFit(rgba, sz), k); err != nil {
+		if err := s.writeJPEG(applyHeifOrient(resizeToFit(rgba, sz), orient), k); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// runConverter 调用 heif-convert，返回它转出来的完整 JPEG。
+// runConverter 调用 heif-convert 转换 abs，返回它转出来的完整 JPEG。
+// patched 不是 nil 时，转的是这份内容（写在缓存目录里的一个临时副本里），不是 abs 本身；原文件永远不动。
 //
 // 没装这个工具报 ErrNoConverter；转不出来、到时间还没转完，都报 ErrUnsupported（这个版本的 libheif 不认
-// AVIF、文件是坏的，都在这一类里）。转换出来的临时文件用完就删。
-func (s *Service) runConverter(abs string) ([]byte, error) {
+// AVIF、文件是坏的，都在这一类里）。临时文件用完就删。
+func (s *Service) runConverter(abs string, patched []byte) ([]byte, error) {
 	tool, err := exec.LookPath(s.converter)
 	if err != nil {
 		return nil, ErrNoConverter
+	}
+	in := abs
+	if patched != nil {
+		tmpIn, err := os.CreateTemp(s.dir, "conv-*.heic")
+		if err != nil {
+			return nil, err
+		}
+		in = tmpIn.Name()
+		_, werr := tmpIn.Write(patched)
+		tmpIn.Close()
+		if werr != nil {
+			os.Remove(in)
+			return nil, werr
+		}
+		defer os.Remove(in)
 	}
 	// 这个工具按输出文件名的后缀决定写成什么格式，所以临时文件要以 .jpg 结尾
 	tmp, err := os.CreateTemp(s.dir, "conv-*.jpg")
@@ -109,7 +131,7 @@ func (s *Service) runConverter(abs string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	stderr := limitedBuffer{max: maxStderrBytes}
-	cmd := exec.CommandContext(ctx, tool, "-q", strconv.Itoa(convertQuality), abs, out)
+	cmd := exec.CommandContext(ctx, tool, "-q", strconv.Itoa(convertQuality), in, out)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		os.Remove(out)

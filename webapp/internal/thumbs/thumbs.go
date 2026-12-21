@@ -136,7 +136,7 @@ func (s *Service) generate(abs string, mtime time.Time, size int) error {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		if isHeif(data) {
-			return s.convert(abs, mtime, size)
+			return s.convert(abs, mtime, size, data)
 		}
 		return ErrUnsupported
 	}
